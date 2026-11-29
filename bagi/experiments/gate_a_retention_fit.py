@@ -46,10 +46,16 @@ def balance_gradients(a, b):
 
 class RetentionDQN(FailureWeightedDQN):
     checkpoint_format = "bagi-torchrl-retention-v1"
+    modes = ARMS
+    anchor_modes = ("anchor", "balanced_anchor")
+    balance_modes = ("balanced", "balanced_anchor")
+
+    def combine_gradients(self, a, b):
+        return balance_gradients(a, b)
 
     @classmethod
     def from_initial(cls, path, mode):
-        if mode not in ARMS:
+        if mode not in cls.modes:
             raise ValueError("Invalid retention mode")
         base = FailureWeightedDQN.load(path)
         # Preserve the actual parameter/optimizer/replay object graph from the
@@ -83,7 +89,7 @@ class RetentionDQN(FailureWeightedDQN):
             count += n
             ids.append((domain, int(row["episode_id"])))
             loss = self.episode_loss(row, domain)
-            if domain == 0 and self.mode in ("anchor", "balanced_anchor"):
+            if domain == 0 and self.mode in self.anchor_modes:
                 loss = loss + self.anchor_loss(row)
                 anchor_count += n
             losses[domain].append(loss)
@@ -92,11 +98,11 @@ class RetentionDQN(FailureWeightedDQN):
         if not torch.isfinite(loss):
             raise ValueError("Nonfinite retention loss")
         self.optimizer.zero_grad()
-        if self.mode in ("balanced", "balanced_anchor"):
+        if self.mode in self.balance_modes:
             params = tuple(self.policy.parameters())
             ga = torch.autograd.grad(a, params)
             gb = torch.autograd.grad(b, params)
-            for p, g in zip(params, balance_gradients(ga, gb), strict=True):
+            for p, g in zip(params, self.combine_gradients(ga, gb), strict=True):
                 p.grad = g.detach()
         else:
             loss.backward()
@@ -119,7 +125,7 @@ class RetentionDQN(FailureWeightedDQN):
     def load(cls, path):
         result = super().load(path)
         state = torch.load(Path(path) / "retention.pt", map_location="cpu", weights_only=True)
-        if (state["mode"] not in ARMS or type(state["anchor_presentations"]) is not int
+        if (state["mode"] not in cls.modes or type(state["anchor_presentations"]) is not int
                 or state["anchor_presentations"] < 0):
             raise ValueError("Invalid retention checkpoint")
         result.mode = state["mode"]
@@ -129,7 +135,8 @@ class RetentionDQN(FailureWeightedDQN):
         return result
 
 
-def run(initial_archive, sequential_archive, output):
+def run(initial_archive, sequential_archive, output, *, learner_type=RetentionDQN,
+        arms=ARMS, kind="gate_a_retention_interventions"):
     source = source_revision()
     versions = {p: version(p) for p in VERSIONS}
     require(source["tracked_worktree_dirty"] is False and versions == VERSIONS,
@@ -155,14 +162,14 @@ def run(initial_archive, sequential_archive, output):
         for index, seed in enumerate(SEEDS):
             initial_path = initial / "navigation" / f"final-0-{seed}-{ARM}"
             historical_arms = {r["arm"]: r for r in historical["results"] if r["seed"] == seed}
-            for mode in ARMS:
+            for mode in arms:
                 target = output / mode
                 target.mkdir(exist_ok=True)
                 with tempfile.TemporaryDirectory() as scratch:
                     path = Path(scratch) / "initial"
                     shutil.copytree(initial_path, path)
                     agent = NativeReplayRuntime(ARM, seed)
-                    agent.learner = RetentionDQN.from_initial(path / "learner", mode)
+                    agent.learner = learner_type.from_initial(path / "learner", mode)
                     agent.runtime.load(path / "runtime.json")
                     prior_seed, = [r for r in prior["results"] if r["seed"] == seed]
                     require(counters(agent.learner) == (
@@ -177,7 +184,7 @@ def run(initial_archive, sequential_archive, output):
                                 agent.learner.teacher.state_dict().items()), "Teacher changed")
                     result["intervention"] = mode
                     result["anchor_presentations"] = agent.learner.anchor_presentations
-                    require(bool(result["anchor_presentations"]) == (mode != "balanced"),
+                    require(bool(result["anchor_presentations"]) == (mode in learner_type.anchor_modes),
                             "Anchor accounting mismatch")
                     require(result["curve"][0] == historical_arms["carry"]["curve"][0],
                             "Initial monitor mismatch against original control")
@@ -204,15 +211,15 @@ def run(initial_archive, sequential_archive, output):
                     )}), flush=True)
         require(original == [digests(p) for p in (initial, sequential)], "Frozen input changed")
     summary = {"source": source, "versions": versions, "scientific_pass": False,
-               "kind": "gate_a_retention_interventions", "initial_audit": initial_audit,
+               "kind": kind, "initial_audit": initial_audit,
                "sequential_audit": sequential_audit, "results": results,
                "cached_control_run": 46242382078,
                "all_seeds_joint_competence": {
                    mode: all(r["joint_competence"] for r in results if r["intervention"] == mode)
-                   for mode in ARMS},
+                   for mode in arms},
                "all_seeds_transfer_gate": {
                    mode: all(r["qualifies_transfer"] for r in results if r["intervention"] == mode)
-                   for mode in ARMS},
+                   for mode in arms},
                "seconds": time.monotonic() - started}
     for key in ("exposure_actions", "training_actions", "optimizer_updates",
                 "replay_presentations", "anchor_presentations", "evaluation_actions",
