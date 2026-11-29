@@ -24,6 +24,9 @@ from bagi.agents.torchrl_recurrent import (
     INTERFACE,
     LEGAL,
     WIDTH,
+    CombinedAcquisitionDQN,
+    FailureWeightedDQN,
+    NoPreviousActionDQN,
     PersistentFeedForwardDQN,
     PersistentRecurrentDQN,
 )
@@ -34,7 +37,14 @@ from bagi.runtime import AgentRuntime, StepFeedback
 from bagi.workshop_runtime import source_revision
 
 ARMS = ("torchrl", "internal_gru")
-SUPPORTED_ARMS = (*ARMS, "feedforward")
+LEARNERS = {
+    "torchrl": PersistentRecurrentDQN,
+    "feedforward": PersistentFeedForwardDQN,
+    "no_previous_action": NoPreviousActionDQN,
+    "failure_weighted": FailureWeightedDQN,
+    "combined_acquisition": CombinedAcquisitionDQN,
+}
+SUPPORTED_ARMS = (*LEARNERS, "internal_gru")
 SEEDS = (151, 157, 163)
 CAPACITY = 256
 
@@ -51,9 +61,8 @@ class NativeReplayRuntime:
             raise ValueError("Unknown control")
         self.arm = arm
         self.learner = (
-            PersistentRecurrentDQN(seed, capacity=CAPACITY)
-            if arm == "torchrl" else PersistentFeedForwardDQN(seed, capacity=CAPACITY)
-            if arm == "feedforward" else RecurrentReplay(WIDTH, ACTIONS, seed=seed)
+            LEARNERS[arm](seed, capacity=CAPACITY)
+            if arm != "internal_gru" else RecurrentReplay(WIDTH, ACTIONS, seed=seed)
         )
         self.domain, self.epsilon = 0, 0.0
         skill = Skill("control", frozenset(), GOAL.required, self.choose, max_actions=HORIZON)

@@ -73,6 +73,7 @@ class PersistentRecurrentDQN:
 
     network_type = EpisodeValues
     checkpoint_format = FORMAT
+    terminal_weight = 1.0
 
     def __init__(self, seed, *, capacity=256, hidden=64):
         if type(seed) is not int or type(capacity) is not int or capacity < 1:
@@ -92,6 +93,7 @@ class PersistentRecurrentDQN:
         )
         self.loss = DQNLoss(
             self.policy, action_space="categorical", double_dqn=True, delay_value=True,
+            reduction="mean" if self.terminal_weight == 1.0 else "none",
         )
         self.loss.make_value_estimator(gamma=0.99)
         self.updater = SoftUpdate(self.loss, eps=0.95)
@@ -161,6 +163,20 @@ class PersistentRecurrentDQN:
         self.episodes += 1
         self.training_actions += n
 
+    def episode_loss(self, row, domain):
+        batch = transition_batch(row, domain)
+        loss = self.loss(batch)["loss"]
+        if self.terminal_weight == 1.0:
+            return loss
+        # Weight only actual CartPole termination, never timeout/cut or navigation success.
+        weights = torch.ones_like(loss).reshape(-1)
+        terminated = batch["next", "terminated"].reshape(-1)
+        if weights.numel() != terminated.numel():
+            raise RuntimeError("Unexpected unreduced DQN loss shape")
+        if domain == 1:
+            weights[terminated] = self.terminal_weight
+        return (loss.reshape(-1) * weights).sum() / weights.sum()
+
     def update(self, batch_size=4):
         domains = [i for i, buffer in enumerate(self.replay) if len(buffer)]
         if not domains or type(batch_size) is not int or batch_size < 1:
@@ -174,7 +190,7 @@ class PersistentRecurrentDQN:
             row = self.replay[domain].sample()[0]
             ids.append((domain, int(row["episode_id"].item())))
             count += int(row["length"].item())
-            losses.append(self.loss(transition_batch(row, domain))["loss"])
+            losses.append(self.episode_loss(row, domain))
         loss = torch.stack(losses).mean()
         if not torch.isfinite(loss):
             raise ValueError("Nonfinite replay loss")
@@ -252,3 +268,30 @@ class PersistentFeedForwardDQN(PersistentRecurrentDQN):
 
     network_type = FeedForwardValues
     checkpoint_format = "bagi-torchrl-feedforward-episode-replay-v1"
+
+
+class NoPreviousActionValues(EpisodeValues):
+    """CartPole-only model-input ablation; replay still stores original public input."""
+
+    def forward(self, observation, first, shifted, legal):
+        observation = observation.clone()
+        first = first.clone()
+        active = ~legal[..., 2:3]
+        observation[..., 986:993] = observation[..., 986:993].masked_fill(active, 0)
+        first[..., 986:993] = first[..., 986:993].masked_fill(active, 0)
+        return super().forward(observation, first, shifted, legal)
+
+
+class NoPreviousActionDQN(PersistentRecurrentDQN):
+    network_type = NoPreviousActionValues
+    checkpoint_format = "bagi-torchrl-no-previous-action-v1"
+
+
+class FailureWeightedDQN(PersistentRecurrentDQN):
+    terminal_weight = 4.0
+    checkpoint_format = "bagi-torchrl-failure-weighted-v1"
+
+
+class CombinedAcquisitionDQN(FailureWeightedDQN):
+    network_type = NoPreviousActionValues
+    checkpoint_format = "bagi-torchrl-combined-acquisition-v1"

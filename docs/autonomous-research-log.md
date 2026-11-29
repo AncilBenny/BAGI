@@ -52,3 +52,8 @@
 ## 2026-11-29 — frozen TD diagnostic candidate
 
 - Latest audited feed-forward record b754c8b5d67f2097364ea7542af48dd97c3ae37d / CI 46170705706 passed. No competence gate pass; density remains stronger on inspected streams. Implement read-only frozen Q/TD and public-feature sensitivity diagnostic, docs/GATE_A_FROZEN_TD.md. No new fitting or held-out access; exact frozen checkpoint/source/versions and native trace assertions before interpretation. Local artifact connector download succeeded but runtime access failed; source-bound CI executes the diagnostic. PR #1 review absent; no schedule changes.
+
+## 2026-11-29 — frozen TD outcome and registered acquisition interventions
+
+- c4ebf6b4a3bf078ca944c31a4f71723eb7f6f63b / CI 46231948509 / artifact 15298915373: independently downloaded ZIP SHA256 dad485b7f2e6f6aea5263fc242baf58d7fb57a7085d8a08771183d7d718e4b2e matched; 1776 rows/87409 actions, all 12 groups and feature/flag aggregates reconciled. Ruff passed, 970 passed/25 skipped/47 subtests, dedicated 13/13. Actual 9.10s, zero training/updates/presentations. Recurrent seed 151 greedy previous-action removal .44424 vs physics .18660, terminal TD abs 22.4256 vs interior .96498, timeout .53239. Maximum final-greedy mean absolute end-bootstrap delta .09695. All six greedy traces reproduced. Off-manifold sensitivity, not causal proof.
+- Register docs/GATE_A_FAILURE_ACQUISITION.md: previous-action ablation, normalized 4x true-failure TD loss emphasis, and both, same historical density settings and versions; use upstream unreduced loss, no new target algorithm or reward shaping. New smoke and analytic weighting tests; no held-out access. Local validation unavailable pending CI. PR #1 review absent; no main/schedule changes.
