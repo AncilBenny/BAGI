@@ -40,6 +40,18 @@ See issue #4 and preserve all historical preregistrations, results and artifacts
    only where native evidence identifies a bottleneck; evaluate independent goals
    and environments. Advance capabilities based on evidence, not study numbering.
 
+## Research-led Gate A mechanism diagnosis
+
+See [representation and target probe](GATE_A_REPRESENTATION_PROBE.md) for the
+2026-11-29 research brief decision framework and primary references. Separate
+optimizer-state mismatch, representation plasticity and gradient interference
+before selecting one intervention. Current shared-midpoint evidence rejects
+5x LR as a retention-preserving solution; reset is an ablation only. No blind
+recycling of recurrent gates, architecture enlargement or LR/replay sweeps.
+Use actual update directions and target/history diagnostics. Require matched
+live controls and independent grouped holdouts before scientific promotion;
+track physical success, native interaction AUC, FWT, BWT and forgetting.
+
 ## Automation during convergence
 
 Keep the two existing cron cadences and their provenance checks. Scheduled
