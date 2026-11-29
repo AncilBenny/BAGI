@@ -76,14 +76,16 @@ class RetentionDQN(FailureWeightedDQN):
         current = self.policy(td)["action_value"][..., :LEGAL[0]]
         return (current - target).square().mean()
 
+    def replay_domains(self, offset):
+        return tuple((offset + i) % 2 for i in range(4))
+
     def update(self, batch_size=4):
         if self.history or batch_size != 4 or not all(len(r) for r in self.replay):
             raise ValueError("Retention update requires two populated replay families")
         offset = self.rng.randrange(2)
         losses = [[], []]
         ids, count, anchor_count = [], 0, 0
-        for i in range(batch_size):
-            domain = (offset + i) % 2
+        for domain in self.replay_domains(offset):
             row = self.replay[domain].sample()[0]
             n = int(row["length"])
             count += n
