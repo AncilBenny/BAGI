@@ -39,7 +39,7 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/setup/cumulative-transfer-a' && contains(github.event.head_commit.message, '[gate-a-replay-contract]')
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          pytest -q tests/test_gate_a_torchrl_contract.py tests/test_gate_a_torchrl_persistence.py tests/test_gate_a_replay_competence.py tests/test_gate_a_cartpole_acquisition.py tests/test_gate_a_feedforward.py
+          pytest -q tests/test_gate_a_torchrl_contract.py tests/test_gate_a_torchrl_persistence.py tests/test_gate_a_replay_competence.py tests/test_gate_a_cartpole_acquisition.py tests/test_gate_a_feedforward.py tests/test_gate_a_frozen_td.py
       - name: Registered recurrent replay native competence
         if: github.event_name == 'push' && github.ref == 'refs/heads/setup/cumulative-transfer-a' && contains(github.event.head_commit.message, '[gate-a-replay-contract]') && contains(github.event.head_commit.message, '[gate-a-replay-competence]')
         run: |
@@ -111,6 +111,42 @@ jobs:
         with:
           name: bagi-gate-a-feedforward-${{ github.run_id }}
           path: ${{ runner.temp }}/gate-a-feedforward
+          if-no-files-found: error
+      - uses: actions/download-artifact@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/setup/cumulative-transfer-a' && contains(github.event.head_commit.message, '[gate-a-replay-contract]') && contains(github.event.head_commit.message, '[gate-a-frozen-td]')
+        with:
+          name: bagi-gate-a-acquisition-46150801970-1
+          run-id: 46150801970
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/gate-a-td-density
+      - uses: actions/download-artifact@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/setup/cumulative-transfer-a' && contains(github.event.head_commit.message, '[gate-a-replay-contract]') && contains(github.event.head_commit.message, '[gate-a-frozen-td]')
+        with:
+          name: bagi-gate-a-feedforward-46165666707
+          run-id: 46165666707
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/gate-a-td-feedforward
+      - name: Frozen CartPole TD diagnostic
+        if: github.event_name == 'push' && github.ref == 'refs/heads/setup/cumulative-transfer-a' && contains(github.event.head_commit.message, '[gate-a-replay-contract]') && contains(github.event.head_commit.message, '[gate-a-frozen-td]')
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python -m bagi.experiments.gate_a_frozen_td --density "$RUNNER_TEMP/gate-a-td-density" --feedforward "$RUNNER_TEMP/gate-a-td-feedforward" --output "$RUNNER_TEMP/gate-a-frozen-td"
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          s = json.loads((Path(os.environ["RUNNER_TEMP"]) / "gate-a-frozen-td" / "summary.json").read_text())
+          assert s["source"]["commit"] == os.environ["GITHUB_SHA"]
+          assert s["source"]["tracked_worktree_dirty"] is False
+          assert s["scientific_pass"] is False
+          assert s["actual_training_actions"] == s["actual_optimizer_updates"] == s["actual_replay_presentations"] == 0
+          assert s["actual_evaluation_episodes"] == 1776
+          print({k: s[k] for k in ("actual_evaluation_actions", "actual_evaluation_episodes", "seconds")})
+          PY
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/setup/cumulative-transfer-a' && contains(github.event.head_commit.message, '[gate-a-replay-contract]') && contains(github.event.head_commit.message, '[gate-a-frozen-td]')
+        with:
+          name: bagi-gate-a-frozen-td-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/gate-a-frozen-td
           if-no-files-found: error
       - name: One-off Gate A native feasibility pilot
         if: github.event_name == 'push' && github.ref == 'refs/heads/setup/cumulative-transfer-a' && contains(github.event.head_commit.message, '[gate-a-pilot]')
