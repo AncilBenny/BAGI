@@ -33,3 +33,27 @@ worst forgetting, all original thresholds unchanged. Reset arm cannot
 qualify persistent optimizer milestone regardless of numerical results.
 This is exploratory; no reserved evaluation access or repeated baseline
 training. Independent grouped confirmation and maintained baseline needed.
+
+## Amendment after failed exact reproduction (2026-11-29)
+
+Run 46278702154/job 141395758476 passed 999 tests/25 skipped/47 subtests
+and 42 dedicated. It then failed `Pre-intervention monitor mismatch` after
+the first full seed/arm run (32768 native actions and 8192 updates by the
+completed run_arm contract; exact replay/evaluation counts unavailable).
+No result artifact was uploaded. The log does not identify the mismatched
+point; exact cause is unproven. Do not weaken the equality requirement or
+claim archived carry equivalence.
+
+Replace separate prefix reproduction with one new common prefix per seed,
+then branch immutable byte-verified copies of the same midpoint checkpoint
+into unchanged carry4B, reset moments and 5x LR arms. Use same streams,
+intervals, objective, replay and thresholds. Preserve actual prefix traces,
+checkpoint and comparison with the archived first three points; disclose
+differences, do not treat historical fresh/frozen as a contemporaneous
+control or infer full transfer. Compare B AUC and retention directly against
+the new unchanged continuation. Prefix 16384 actions once plus three
+16384-action continuations per seed: 196608 actual native actions, 49152
+updates, 2160 actual evaluation episodes (prefix 240 plus three suffixes
+160 each per seed). Curves include shared prefix but counters count it
+once. Store complete prefix and branch artifacts. Reset remains ablation.
+No held-out access, no new arbitrary hyperparameter choices.

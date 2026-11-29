@@ -22,10 +22,11 @@ from bagi.experiments.gate_a_replay_match import CarryB4, replay_accounting
 from bagi.experiments.gate_a_sequential_replay import (
     ARM,
     SOURCE,
+    auc,
     audit_inputs,
     digests,
     require,
-    run_arm,
+    streams,
     unpack_verified,
 )
 from bagi.workshop_runtime import source_revision
@@ -90,6 +91,48 @@ def audit_probe(archive, versions):
             "gradient_pairs": 576}
 
 
+def segment(agent, seed, mode, cursor, start, stop, b_monitor, a_monitor, target,
+            *, evaluate_start=True):
+    """Record actual interaction once; shared prefix is not replayed for each arm."""
+    target.mkdir(exist_ok=True)
+    curve = []
+    before = counters(agent.learner)
+    with ((target / f"exposure-{seed}.jsonl").open("x") as trace,
+          (target / f"evaluation-{seed}.jsonl").open("x") as probes):
+        for pos in range(start, stop + 1, 8192):
+            if pos != start or evaluate_start:
+                point = {"exposure_actions": pos, "a": agent.evaluate(0, a_monitor),
+                         "b": agent.evaluate(1, b_monitor)}
+                curve.append(point)
+                probes.write(json.dumps(dict(point, seed=seed, arm=mode)) + "\n")
+                probes.flush()
+            if pos == stop:
+                break
+            for _ in range(32):
+                rows = agent.block(1, 256, cursor, 64)
+                cursor += len(rows)
+                for row in rows:
+                    trace.write(json.dumps(dict(row, model_seed=seed, arm=mode)) + "\n")
+                trace.flush()
+    delta = tuple(a - b for a, b in zip(counters(agent.learner), before, strict=True))
+    require(delta[:2] == (stop - start, (stop - start) // 4), "Segment budget mismatch")
+    return cursor, curve, delta
+
+
+def curve_metrics(curve):
+    a = [p["a"]["success"] for p in curve]
+    b = [p["b"]["success"] for p in curve]
+    return {"a_initial": a[0], "a_final": a[-1], "a_worst_loss": a[0] - min(a),
+            "a_final_loss": a[0] - a[-1], "b_final": b[-1], "b_auc": auc(b)}
+
+
+def compare_prefix(actual, historical):
+    return [{"exposure_actions": p["exposure_actions"], "exact": p == q,
+             "actual_a": p["a"]["success"], "archived_a": q["a"]["success"],
+             "actual_b": p["b"]["success"], "archived_b": q["b"]["success"]}
+            for p, q in zip(actual, historical, strict=True)]
+
+
 def run(initial_archive, match_archive, probe_archive, output):
     source = source_revision()
     versions = {p: version(p) for p in VERSIONS}
@@ -99,6 +142,7 @@ def run(initial_archive, match_archive, probe_archive, output):
     output = Path(output)
     output.mkdir(parents=True, exist_ok=False)
     started = time.monotonic()
+    modes = ("unchanged", *MODES)
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
         initial, match = root / "initial", root / "match"
@@ -113,7 +157,7 @@ def run(initial_archive, match_archive, probe_archive, output):
         probe_audit = audit_probe(probe_archive, versions)
         historical = json.loads((match / "summary.json").read_text())
         original = [digests(p) for p in (initial, match)]
-        results = []
+        results, prefixes = [], []
         for index, seed in enumerate(SEEDS):
             reference, = [r for r in historical["results"]
                           if r["seed"] == seed and r["intervention"] == "carry_b4"]
@@ -121,25 +165,51 @@ def run(initial_archive, match_archive, probe_archive, output):
                       if r["seed"] == seed and r["intervention"] == "fresh"]
             frozen, = [r for r in historical["cached"]
                        if r["seed"] == seed and r["intervention"] == "frozen"]
-            for mode in MODES:
-                target = output / mode
-                target.mkdir(exist_ok=True)
-                agent = NativeReplayRuntime(ARM, seed)
-                with tempfile.TemporaryDirectory() as scratch:
-                    path = Path(scratch) / "initial"
-                    shutil.copytree(initial / "navigation" / f"final-0-{seed}-{ARM}", path)
-                    agent.learner = MidpointAdamDQN.from_initial(path / "learner", mode)
-                    agent.runtime.load(path / "runtime.json")
-                    require(tuple(reference["initial_counters"]) == counters(agent.learner)
-                            and agent.learner.updates == 8192
-                            and len(agent.learner.replay[0]) == 256, "Initial state mismatch")
-                    teacher = {k: v.clone() for k, v in agent.learner.teacher.state_dict().items()}
-                    with ((target / f"exposure-{seed}.jsonl").open("x") as trace,
-                          (target / f"evaluation-{seed}.jsonl").open("x") as probes):
-                        result = run_arm(agent, "carry", index + STREAM_OFFSET, seed,
-                                         target, trace, probes)
-                    require(result["curve"][:3] == reference["curve"][:3],
-                            "Pre-intervention monitor mismatch")
+            agent = NativeReplayRuntime(ARM, seed)
+            with tempfile.TemporaryDirectory() as scratch:
+                path = Path(scratch) / "initial"
+                shutil.copytree(initial / "navigation" / f"final-0-{seed}-{ARM}", path)
+                agent.learner = CarryB4.from_initial(path / "learner", "quarter_anchor")
+                agent.runtime.load(path / "runtime.json")
+                require(tuple(reference["initial_counters"]) == counters(agent.learner)
+                        and agent.learner.updates == 8192
+                        and len(agent.learner.replay[0]) == 256, "Initial state mismatch")
+                teacher = {k: v.clone() for k, v in agent.learner.teacher.state_dict().items()}
+                cursor, b_monitor, a_monitor = streams(index + STREAM_OFFSET, 40)
+                cursor, prefix, delta = segment(agent, seed, "prefix", cursor, 0, 16384,
+                                               b_monitor, a_monitor, output / "prefix")
+                midpoint = output / f"midpoint-{seed}"
+                midpoint_hash = agent.checkpoint(midpoint, restore=True)
+                require(agent.learner.updates == TRANSITION_UPDATES, "Midpoint step mismatch")
+                prefix_record = {"seed": seed, "curve": prefix, "training_actions": delta[0],
+                                 "optimizer_updates": delta[1], "replay_presentations": delta[2],
+                                 "anchor_presentations": agent.learner.anchor_presentations,
+                                 "evaluation_actions": sum(p[d]["actions"] for p in prefix
+                                                           for d in ("a", "b")),
+                                 "evaluation_episodes": 240, "next_reset_seed": cursor,
+                                 "midpoint_digests": midpoint_hash,
+                                 "historical_comparison": compare_prefix(prefix, reference["curve"][:3])}
+                prefixes.append(prefix_record)
+                print(json.dumps({k: v for k, v in prefix_record.items()
+                                  if k not in ("curve", "midpoint_digests")}), flush=True)
+                for mode in modes:
+                    target = output / mode
+                    # Copy checkpoint bytes to isolate potentially memory-mapped replay files.
+                    branch = Path(scratch) / mode
+                    shutil.copytree(midpoint, branch)
+                    require(digests(branch) == midpoint_hash, "Branch input digest mismatch")
+                    agent = NativeReplayRuntime(ARM, seed)
+                    agent.learner = CarryB4.load(branch / "learner")
+                    agent.runtime.load(branch / "runtime.json")
+                    if mode != "unchanged":
+                        agent.learner.__class__ = MidpointAdamDQN
+                        agent.learner.mode = mode
+                    require(agent.learner.updates == TRANSITION_UPDATES, "Branch step mismatch")
+                    before_anchor = agent.learner.anchor_presentations
+                    next_cursor, suffix, delta = segment(agent, seed, mode, cursor, 16384, 32768,
+                                                        b_monitor, a_monitor, target,
+                                                        evaluate_start=False)
+                    require(digests(midpoint) == midpoint_hash, "Shared midpoint changed")
                     require(all(torch.equal(v, teacher[k]) for k, v in
                                 agent.learner.teacher.state_dict().items()), "Teacher changed")
                     expected_lr = .0003 * (LR_FACTOR if mode == "scale_lr" else 1)
@@ -148,41 +218,55 @@ def run(initial_archive, match_archive, probe_archive, output):
                     steps = {int(s["step"]) for s in agent.learner.optimizer.state.values()}
                     require(steps == ({4096} if mode == "reset_moments" else {16384}),
                             "Adam lifetime step mismatch")
-                    result["intervention"] = mode
-                    result["anchor_presentations"] = agent.learner.anchor_presentations
+                    curve = prefix + suffix
+                    result = {"seed": seed, "arm": "carry", "intervention": mode, "curve": curve,
+                              **curve_metrics(curve), "training_actions": delta[0],
+                              "exposure_actions": delta[0], "optimizer_updates": delta[1],
+                              "replay_presentations": delta[2],
+                              "anchor_presentations": agent.learner.anchor_presentations - before_anchor,
+                              "evaluation_actions": sum(p[d]["actions"] for p in suffix
+                                                        for d in ("a", "b")),
+                              "evaluation_episodes": 160, "next_reset_seed": next_cursor,
+                              "final_digests": agent.checkpoint(target / f"final-{seed}-carry",
+                                                                restore=False)}
                     result.update(replay_accounting(result, 4))
-                    result["gain_vs_carried"] = result["b_auc"] - reference["b_auc"]
-                    result["gain_vs_fresh"] = result["b_auc"] - fresh["b_auc"]
+                    result["gain_vs_historical_fresh"] = result["b_auc"] - fresh["b_auc"]
                     result["joint_competence"] = (
                         result["a_initial"] >= .90 and result["a_final"] >= .90
                         and result["a_worst_loss"] <= .10 + 1e-12 and result["b_final"] >= .90)
-                    result["qualifies_transfer"] = (
+                    result["historical_transfer_threshold"] = (
                         result["joint_competence"] and fresh["b_final"] >= .90
-                        and result["gain_vs_fresh"] >= .10 and result["b_auc"] > frozen["b_auc"])
-                    result["persistent_optimizer"] = mode == "scale_lr"
+                        and result["gain_vs_historical_fresh"] >= .10
+                        and result["b_auc"] > frozen["b_auc"])
+                    result["persistent_optimizer"] = mode != "reset_moments"
                     results.append(result)
                     print(json.dumps({k: v for k, v in result.items()
-                                      if k not in ("curve", "midpoint_digests", "final_digests")}),
-                          flush=True)
+                                      if k not in ("curve", "final_digests")}), flush=True)
+                require(digests(midpoint) == midpoint_hash, "Midpoint mutated")
         require(original == [digests(p) for p in (initial, match)], "Frozen inputs changed")
     summary = {"source": source, "versions": versions, "scientific_pass": False,
-               "kind": "gate_a_midpoint_adam", "initial_audit": initial_audit,
+               "kind": "gate_a_shared_midpoint_adam", "initial_audit": initial_audit,
                "match_audit": match_audit, "probe_audit": probe_audit,
-               "results": results, "cached_control_run": 46271227071,
+               "prefixes": prefixes, "results": results, "historical_control_run": 46271227071,
                "seconds": time.monotonic() - started}
-    for mode in MODES:
+    control = {r["seed"]: r for r in results if r["intervention"] == "unchanged"}
+    for mode in modes:
         group = [r for r in results if r["intervention"] == mode]
-        gains = [r["gain_vs_fresh"] for r in group]
+        gains = [r["b_auc"] - control[r["seed"]]["b_auc"] for r in group]
         summary[mode] = {"joint_all_seeds": all(r["joint_competence"] for r in group),
-                         "transfer_all_seeds": all(r["qualifies_transfer"] for r in group),
-                         "mean_gain_vs_fresh": mean(gains), "sd_gain_vs_fresh": stdev(gains)}
-    for key in ("exposure_actions", "training_actions", "optimizer_updates",
-                "replay_presentations", "anchor_presentations", "evaluation_actions",
-                "evaluation_episodes", "a_episode_presentations", "b_episode_presentations",
-                "a_transition_presentations", "b_transition_presentations"):
-        summary["actual_" + key] = sum(r[key] for r in results)
+                         "paired_gain_vs_shared_control": gains,
+                         "mean_gain_vs_shared_control": mean(gains),
+                         "sd_gain_vs_shared_control": stdev(gains)}
+    for key in ("training_actions", "optimizer_updates", "replay_presentations",
+                "anchor_presentations", "evaluation_actions", "evaluation_episodes"):
+        summary["actual_" + key] = sum(r[key] for r in [*prefixes, *results])
+    summary["actual_exposure_actions"] = summary["actual_training_actions"]
+    require(summary["actual_training_actions"] == 196608
+            and summary["actual_optimizer_updates"] == 49152
+            and summary["actual_evaluation_episodes"] == 2160, "Shared budget mismatch")
     (output / "summary.json").write_text(json.dumps(summary, indent=2, allow_nan=False) + "\n")
-    print(json.dumps({k: v for k, v in summary.items() if k != "results"}), flush=True)
+    print(json.dumps({k: v for k, v in summary.items() if k not in ("results", "prefixes")}),
+          flush=True)
     return summary
 
 
