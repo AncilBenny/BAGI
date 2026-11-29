@@ -32,7 +32,8 @@ def test_feature_anchor_resume(tmp_path):
     agent.learner = FeatureAnchorDQN.from_initial(initial, "feature_anchor")
     learner = agent.learner
     row = learner.replay[0].sample()[0]
-    assert float(learner.feature_loss(row).detach()) == 0.
+    # CPU LSTM inference and autograd kernels can differ at float32 precision.
+    assert float(learner.feature_loss(row).detach()) == pytest.approx(0., abs=1e-10)
     with torch.no_grad():
         learner.net.lstm.bias_ih_l0.add_(.05)
     params = tuple(learner.net.lstm.parameters())

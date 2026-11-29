@@ -130,3 +130,7 @@
 ## 2026-11-29 — feature anchor lint repair
 
 - Source ef3fafba41d483e82b5ccad47c7bb01d117670ad / run 46286114944 / job 141419018856 failed at Ruff F401: unused `counters` import in `bagi/experiments/gate_a_feature_anchor.py:19`. No tests or native training ran, zero new actions/updates. Remove only the unused import; preserve registration, budgets, controls, frozen hashes and gates. Independent CI required; local tests not executed.
+
+## 2026-11-29 — feature anchor numerical test repair
+
+- Run 46287259599/job 141422604588 at c68492bd5c0d96267e24329095105be98f525c3d passed Ruff; 1002 passed, 1 failed, 25 skipped, 47 subtests passed. Initial feature loss 4.3489544647792866e-14 versus exact zero. Use absolute 1e-10 tolerance on normalized squared error (relative RMS 1e-5); retain gradient and exact resume checks. No registered native fit executed. Scientific code and gates unchanged. Local suite not executed; independent CI required.
