@@ -11,6 +11,7 @@ from importlib.metadata import version
 from itertools import pairwise
 from pathlib import Path
 from statistics import mean, stdev
+from zipfile import ZipFile
 
 import torch
 
@@ -20,7 +21,7 @@ from bagi.experiments.gate_a_replay_competence import SEEDS, NativeReplayRuntime
 from bagi.workshop_runtime import source_revision
 
 SOURCE = "d8255c9f1e13a28dea86172567d6774aa8046fb1"
-SUMMARY_HASH = "1e5f14e2b9c326d780d80544444ec1b3e276af8cf1c213adf4813b810e63e92e"
+ARCHIVE_SHA256 = "b3ff7f92fc9a3a801f07a1e76ff5791eaa62c7602c81abd36f5cdc731b3c654f"
 ARMS = ("carry", "fresh", "frozen")
 ARM = "failure_weighted"
 
@@ -103,15 +104,16 @@ def run_arm(agent, arm, index, seed, output, trace, probes, *,
         raise RuntimeError("Incorrect sequential accounting")
     if len(agent.learner.replay[0]) != start_replay[0]:
         raise RuntimeError("Old-family replay unexpectedly changed size")
-    if arm == "frozen":
-        if (agent.learner.rng.getstate() != frozen_rng
-                or agent.runtime.snapshot() != frozen_runtime
-                or any(not torch.equal(g.get_state(), old) for g, old in zip(
-                    agent.learner.generators, frozen_generators, strict=True,
-                ))
-                or any(not torch.equal(v, frozen_state[k])
-                       for k, v in agent.learner.loss.state_dict().items())):
-            raise RuntimeError("Frozen exposure mutated learning state")
+    if arm == "frozen" and (
+        agent.learner.rng.getstate() != frozen_rng
+        or agent.runtime.snapshot() != frozen_runtime
+        or any(not torch.equal(g.get_state(), old) for g, old in zip(
+            agent.learner.generators, frozen_generators, strict=True,
+        ))
+        or any(not torch.equal(v, frozen_state[k])
+               for k, v in agent.learner.loss.state_dict().items())
+    ):
+        raise RuntimeError("Frozen exposure mutated learning state")
     a_values = [p["a"]["success"] for p in curve]
     b_values = [p["b"]["success"] for p in curve]
     return {
@@ -132,6 +134,122 @@ def run_arm(agent, arm, index, seed, output, trace, probes, *,
     }
 
 
+def unpack_verified(archive, destination):
+    with Path(archive).open("rb") as handle:
+        actual = hashlib.file_digest(handle, "sha256").hexdigest()
+    if actual != ARCHIVE_SHA256:
+        raise ValueError("Frozen artifact archive digest mismatch")
+    with ZipFile(archive) as bundle:
+        names = bundle.namelist()
+        if len(names) != len(set(names)) or any(
+            Path(name).is_absolute() or ".." in Path(name).parts for name in names
+        ):
+            raise ValueError("Unsafe or duplicate archive path")
+        bundle.extractall(destination)
+
+
+def read_rows(path):
+    return [json.loads(line) for line in path.read_text().splitlines()]
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def check_episode(row, domain, learn):
+    actions = row["executed_actions"]
+    require(1 <= len(actions) == row["actions"] <= 100, "Episode length mismatch")
+    require(all(type(a) is int and 0 <= a < (7, 2)[domain] for a in actions),
+            "Illegal recorded action")
+    require(hashlib.sha256(bytes(actions)).hexdigest() == row["action_sha256"],
+            "Episode action digest mismatch")
+    require(row["learn"] is learn and (row["terminated"] or row["truncated"]),
+            "Episode boundary mismatch")
+    success = (row["terminated"] if domain == 0 else
+               row["truncated"] and not row["terminated"] and len(actions) == 100)
+    require(row["physical_success"] == success, "Physical success flag mismatch")
+
+
+def check_point(point, domain, seeds):
+    rows = point["episodes"]
+    require([r["seed"] for r in rows] == list(seeds), "Monitor reset stream mismatch")
+    for row in rows:
+        check_episode(row, domain, False)
+    require(point["actions"] == sum(r["actions"] for r in rows)
+            and point["success"] == mean(r["physical_success"] for r in rows),
+            "Monitor aggregate mismatch")
+
+
+def audit_inputs(inputs, prior, versions):
+    nav = inputs / "navigation"
+    training = read_rows(nav / "training.jsonl")
+    evaluation = read_rows(nav / "evaluation.jsonl")
+    cart = json.loads((inputs / "cartpole/summary.json").read_text())
+    require(cart["source"] == prior["source"] and cart["versions"] == versions
+            and cart["scientific_pass"] is False and cart["all_seeds_competent"],
+            "CartPole provenance or competence mismatch")
+    require(read_rows(inputs / "cartpole/evaluation.jsonl") == cart["results"],
+            "CartPole trace mismatch")
+    require([r["seed"] for r in prior["results"]] == list(SEEDS)
+            and [r["seed"] for r in cart["results"]] == list(SEEDS),
+            "Model seed mismatch")
+    expected_points = []
+    nav_actions = cart_actions = files = 0
+    for index, (result, confirmation) in enumerate(zip(
+        prior["results"], cart["results"], strict=True,
+    )):
+        seed = SEEDS[index]
+        base = 85_000_000 + index * 1_000_000
+        rows = [r for r in training if r["model_seed"] == seed]
+        require([r["seed"] for r in rows] == list(range(base, base + len(rows))),
+                "Navigation training reset stream mismatch")
+        for row in rows:
+            check_episode(row, 0, True)
+            require(row["arm"] == ARM, "Training arm mismatch")
+        require(sum(r["actions"] for r in rows) == result["training_actions"] == 32768
+                and result["optimizer_updates"] == 8192
+                and result["next_reset_seed"] == base + len(rows),
+                "Navigation training accounting mismatch")
+        require([p["train_actions"] for p in result["curve"]]
+                == list(range(0, 32769, 8192)), "Navigation evaluation schedule mismatch")
+        for point in result["curve"]:
+            check_point(point, 0, range(base + 500_000, base + 500_040))
+            expected_points.append(dict(point, domain=0, seed=seed, arm=ARM))
+            nav_actions += point["actions"]
+        require(result["domain"] == 0 and result["arm"] == ARM and result["qualifies"]
+                and result["final_success"] == result["curve"][-1]["success"] >= .90,
+                "Navigation competence mismatch")
+        path = nav / f"final-0-{seed}-{ARM}"
+        hashes = digests(path)
+        require(hashes == result["final_digests"] and bool(hashes),
+                "Frozen checkpoint file digest mismatch")
+        files += len(hashes)
+        historical = confirmation["historical_check"]
+        check_point(historical, 1, range(95_500_000 + index * 1_000_000,
+                                        95_500_040 + index * 1_000_000))
+        fresh = confirmation["fresh"]
+        check_point(fresh, 1, range(115_500_000 + index * 1_000_000,
+                                   115_500_100 + index * 1_000_000))
+        require(confirmation["qualifies"] and fresh["success"] >= .90,
+                "CartPole competence mismatch")
+        cart_actions += historical["actions"] + fresh["actions"]
+    require(evaluation == expected_points and len(evaluation) == 15,
+            "Navigation trace mismatch")
+    require(sum(r["actions"] for r in training) == prior["actual_training_actions"] == 98304
+            and prior["actual_optimizer_updates"] == 24576
+            and nav_actions == prior["actual_evaluation_actions"]
+            and prior["actual_evaluation_episodes"] == 600
+            and cart_actions == cart["actual_evaluation_actions"]
+            and cart["actual_evaluation_episodes"] == 420
+            and cart["actual_training_actions"] == cart["actual_optimizer_updates"] == 0,
+            "Dual competence accounting mismatch")
+    return {"archive_sha256": ARCHIVE_SHA256, "checkpoint_files": files,
+            "navigation_training_rows": len(training), "navigation_eval_points": 15,
+            "navigation_eval_actions": nav_actions, "cartpole_eval_actions": cart_actions,
+            "evaluation_episodes": 1020}
+
+
 def run(inputs, output):
     source = source_revision()
     versions = {p: version(p) for p in VERSIONS}
@@ -139,19 +257,21 @@ def run(inputs, output):
         raise ValueError("Require clean source and frozen dependencies")
     inputs, output = Path(inputs), Path(output)
     raw = (inputs / "navigation/summary.json").read_bytes()
-    if hashlib.sha256(raw).hexdigest() != SUMMARY_HASH:
-        raise ValueError("Frozen summary mismatch")
+    summary_hash = hashlib.sha256(raw).hexdigest()
     prior = json.loads(raw)
     if (prior["source"] != {"commit": SOURCE, "tracked_worktree_dirty": False}
             or prior["versions"] != versions or prior["scientific_pass"] is not False):
         raise ValueError("Frozen provenance mismatch")
+    audit = audit_inputs(inputs, prior, versions)
+    print(json.dumps({"input_audit": audit, "navigation_summary_sha256": summary_hash}),
+          flush=True)
     output.mkdir(parents=True, exist_ok=False)
     torch.set_num_threads(1)
     started = time.monotonic()
     manifest = {
         "source": source, "versions": versions, "scientific_pass": False,
         "kind": "gate_a_sequential_replay_pilot", "input_source": SOURCE,
-        "input_summary_sha256": SUMMARY_HASH,
+        "input_summary_sha256": summary_hash, "input_audit": audit,
         "config": {"seeds": SEEDS, "arms": ARMS, "budget": 32768, "block": 256,
                    "updates_per_block": 64, "interval": 8192, "eval_count": 40,
                    "epsilon": 0.2, "episode_batch": 4, "capacity_per_domain": 256},
@@ -235,7 +355,9 @@ def run(inputs, output):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--inputs", type=Path, required=True)
+    parser.add_argument("--archive", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
-    run(args.inputs, args.output)
+    with tempfile.TemporaryDirectory() as directory:
+        unpack_verified(args.archive, directory)
+        run(directory, args.output)

@@ -211,18 +211,18 @@ jobs:
           name: bagi-gate-a-dual-competence-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/gate-a-dual-competence
           if-no-files-found: warn
-      - uses: actions/download-artifact@v4
+      - name: Download exact frozen dual competence archive
         if: github.event_name == 'push' && github.ref == 'refs/heads/setup/cumulative-transfer-a' && contains(github.event.head_commit.message, '[gate-a-replay-contract]') && contains(github.event.head_commit.message, '[gate-a-sequential-replay]')
-        with:
-          name: bagi-gate-a-dual-competence-46237401331-1
-          run-id: 46237401331
-          github-token: ${{ github.token }}
-          path: ${{ runner.temp }}/gate-a-sequential-replay-input
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/${{ github.repository }}/actions/artifacts/15300044017/zip > "$RUNNER_TEMP/gate-a-dual-competence.zip"
+          echo "b3ff7f92fc9a3a801f07a1e76ff5791eaa62c7602c81abd36f5cdc731b3c654f  $RUNNER_TEMP/gate-a-dual-competence.zip" | sha256sum -c -
       - name: Registered native sequential replay pilot
         if: github.event_name == 'push' && github.ref == 'refs/heads/setup/cumulative-transfer-a' && contains(github.event.head_commit.message, '[gate-a-replay-contract]') && contains(github.event.head_commit.message, '[gate-a-sequential-replay]')
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          python -m bagi.experiments.gate_a_sequential_replay --inputs "$RUNNER_TEMP/gate-a-sequential-replay-input" --output "$RUNNER_TEMP/gate-a-sequential-replay"
+          python -m bagi.experiments.gate_a_sequential_replay --archive "$RUNNER_TEMP/gate-a-dual-competence.zip" --output "$RUNNER_TEMP/gate-a-sequential-replay"
           python - <<'PY'
           import json, os
           from pathlib import Path

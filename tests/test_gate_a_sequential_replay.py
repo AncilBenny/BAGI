@@ -33,3 +33,20 @@ def test_sequential_native_smoke(tmp_path, monkeypatch):
         if arm == "frozen":
             assert result["a_final"] == result["a_initial"]
             assert result["final_replay_episodes"] == result["initial_replay_episodes"]
+
+
+def test_frozen_archive_digest(tmp_path, monkeypatch):
+    import hashlib
+    from zipfile import ZipFile
+
+    from bagi.experiments import gate_a_sequential_replay as pilot
+
+    archive = tmp_path / "input.zip"
+    with ZipFile(archive, "w") as bundle:
+        bundle.writestr("navigation/summary.json", "{}")
+    with pytest.raises(ValueError, match="digest mismatch"):
+        pilot.unpack_verified(archive, tmp_path / "bad")
+    monkeypatch.setattr(pilot, "ARCHIVE_SHA256", hashlib.sha256(archive.read_bytes()).hexdigest())
+    destination = tmp_path / "good"
+    pilot.unpack_verified(archive, destination)
+    assert (destination / "navigation/summary.json").read_text() == "{}"
