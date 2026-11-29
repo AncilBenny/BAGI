@@ -39,7 +39,7 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/setup/cumulative-transfer-a' && contains(github.event.head_commit.message, '[gate-a-replay-contract]')
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          pytest -q tests/test_gate_a_torchrl_contract.py tests/test_gate_a_torchrl_persistence.py tests/test_gate_a_replay_competence.py tests/test_gate_a_cartpole_acquisition.py tests/test_gate_a_feedforward.py tests/test_gate_a_frozen_td.py tests/test_gate_a_failure_acquisition.py
+          pytest -q tests/test_gate_a_torchrl_contract.py tests/test_gate_a_torchrl_persistence.py tests/test_gate_a_replay_competence.py tests/test_gate_a_cartpole_acquisition.py tests/test_gate_a_feedforward.py tests/test_gate_a_frozen_td.py tests/test_gate_a_failure_acquisition.py tests/test_gate_a_dual_competence.py
       - name: Registered recurrent replay native competence
         if: github.event_name == 'push' && github.ref == 'refs/heads/setup/cumulative-transfer-a' && contains(github.event.head_commit.message, '[gate-a-replay-contract]') && contains(github.event.head_commit.message, '[gate-a-replay-competence]')
         run: |
@@ -172,6 +172,44 @@ jobs:
         with:
           name: bagi-gate-a-failure-acquisition-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/gate-a-failure-acquisition
+          if-no-files-found: warn
+      - uses: actions/download-artifact@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/setup/cumulative-transfer-a' && contains(github.event.head_commit.message, '[gate-a-replay-contract]') && contains(github.event.head_commit.message, '[gate-a-dual-competence]')
+        with:
+          name: bagi-gate-a-failure-acquisition-46232849130-1
+          run-id: 46232849130
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/gate-a-dual-input
+      - name: Frozen CartPole and matched navigation competence
+        if: github.event_name == 'push' && github.ref == 'refs/heads/setup/cumulative-transfer-a' && contains(github.event.head_commit.message, '[gate-a-replay-contract]') && contains(github.event.head_commit.message, '[gate-a-dual-competence]')
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python -m bagi.experiments.gate_a_dual_competence --inputs "$RUNNER_TEMP/gate-a-dual-input" --output "$RUNNER_TEMP/gate-a-dual-competence"
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          root = Path(os.environ["RUNNER_TEMP"]) / "gate-a-dual-competence"
+          b, a = (json.loads((root / task / "summary.json").read_text())
+                  for task in ("cartpole", "navigation"))
+          for s in (a, b):
+              assert s["source"]["commit"] == os.environ["GITHUB_SHA"]
+              assert s["source"]["tracked_worktree_dirty"] is False
+              assert s["scientific_pass"] is False
+          assert b["actual_training_actions"] == b["actual_optimizer_updates"] == 0
+          assert b["actual_evaluation_episodes"] == 420
+          assert a["actual_training_actions"] == 98304
+          assert a["actual_optimizer_updates"] == 24576
+          assert a["actual_evaluation_episodes"] == 600
+          print("CartPole", b["all_seeds_competent"], b["actual_evaluation_actions"])
+          print("Navigation", a["comparison"], {k: a[k] for k in (
+              "actual_training_actions", "actual_optimizer_updates",
+              "actual_replay_presentations", "actual_evaluation_actions", "seconds")})
+          PY
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() && github.event_name == 'push' && github.ref == 'refs/heads/setup/cumulative-transfer-a' && contains(github.event.head_commit.message, '[gate-a-replay-contract]') && contains(github.event.head_commit.message, '[gate-a-dual-competence]') }}
+        with:
+          name: bagi-gate-a-dual-competence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/gate-a-dual-competence
           if-no-files-found: warn
       - name: One-off Gate A native feasibility pilot
         if: github.event_name == 'push' && github.ref == 'refs/heads/setup/cumulative-transfer-a' && contains(github.event.head_commit.message, '[gate-a-pilot]')
