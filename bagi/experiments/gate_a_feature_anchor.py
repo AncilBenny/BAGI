@@ -16,7 +16,7 @@ import torch
 
 from bagi.experiments.gate_a_adaptive_retention import STREAM_OFFSET
 from bagi.experiments.gate_a_cartpole_acquisition import VERSIONS
-from bagi.experiments.gate_a_replay_competence import SEEDS, NativeReplayRuntime, counters
+from bagi.experiments.gate_a_replay_competence import SEEDS, NativeReplayRuntime
 from bagi.experiments.gate_a_replay_match import CarryB4, replay_accounting
 from bagi.experiments.gate_a_representation_probe import STAGES, audit_mid, unpack_mid
 from bagi.experiments.gate_a_retention import rows, same_replay
