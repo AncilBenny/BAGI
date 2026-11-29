@@ -39,7 +39,7 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/setup/cumulative-transfer-a' && contains(github.event.head_commit.message, '[gate-a-replay-contract]')
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          pytest -q tests/test_gate_a_torchrl_contract.py tests/test_gate_a_torchrl_persistence.py tests/test_gate_a_replay_competence.py tests/test_gate_a_cartpole_acquisition.py tests/test_gate_a_feedforward.py tests/test_gate_a_frozen_td.py tests/test_gate_a_failure_acquisition.py tests/test_gate_a_dual_competence.py tests/test_gate_a_sequential_replay.py
+          pytest -q tests/test_gate_a_torchrl_contract.py tests/test_gate_a_torchrl_persistence.py tests/test_gate_a_replay_competence.py tests/test_gate_a_cartpole_acquisition.py tests/test_gate_a_feedforward.py tests/test_gate_a_frozen_td.py tests/test_gate_a_failure_acquisition.py tests/test_gate_a_dual_competence.py tests/test_gate_a_sequential_replay.py tests/test_gate_a_retention.py
       - name: Registered recurrent replay native competence
         if: github.event_name == 'push' && github.ref == 'refs/heads/setup/cumulative-transfer-a' && contains(github.event.head_commit.message, '[gate-a-replay-contract]') && contains(github.event.head_commit.message, '[gate-a-replay-competence]')
         run: |
@@ -246,6 +246,21 @@ jobs:
           name: bagi-gate-a-sequential-replay-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/gate-a-sequential-replay
           if-no-files-found: warn
+      - name: Registered frozen retention diagnostic
+        if: github.event_name == 'push' && github.ref == 'refs/heads/setup/cumulative-transfer-a' && contains(github.event.head_commit.message, '[gate-a-replay-contract]') && contains(github.event.head_commit.message, '[gate-a-retention]')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          gh api repos/${{ github.repository }}/actions/artifacts/15300044017/zip > "$RUNNER_TEMP/retention-initial.zip"
+          gh api repos/${{ github.repository }}/actions/artifacts/15303103584/zip > "$RUNNER_TEMP/retention-sequential.zip"
+          python -m bagi.experiments.gate_a_retention --initial "$RUNNER_TEMP/retention-initial.zip" --sequential "$RUNNER_TEMP/retention-sequential.zip" --output "$RUNNER_TEMP/gate-a-retention"
+      - uses: actions/upload-artifact@v4
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/setup/cumulative-transfer-a' && contains(github.event.head_commit.message, '[gate-a-replay-contract]') && contains(github.event.head_commit.message, '[gate-a-retention]') }}
+        with:
+          name: bagi-gate-a-retention-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/gate-a-retention
+          if-no-files-found: error
       - name: One-off Gate A native feasibility pilot
         if: github.event_name == 'push' && github.ref == 'refs/heads/setup/cumulative-transfer-a' && contains(github.event.head_commit.message, '[gate-a-pilot]')
         run: |
