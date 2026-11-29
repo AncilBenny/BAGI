@@ -22,8 +22,8 @@ from bagi.experiments.gate_a_replay_competence import SEEDS, NativeReplayRuntime
 from bagi.experiments.gate_a_sequential_replay import (
     ARM,
     SOURCE,
-    audit_inputs,
     auc,
+    audit_inputs,
     check_episode,
     check_point,
     digests,
