@@ -197,9 +197,9 @@ class Learner:
             return {"id": self.exchange.episode_id}
         if op in ("act", "ack", "finish"):
             ex = self.exchange
-            if ex is None and op == "finish" and self.ledger.last is not None:
-                if self.ledger.last.episode_id == request["id"]:
-                    return asdict(self.ledger.last)
+            if (ex is None and op == "finish" and self.ledger.last is not None
+                    and self.ledger.last.episode_id == request["id"]):
+                return asdict(self.ledger.last)
             if ex is None or ex.episode_id != request["id"]:
                 raise ValueError("no matching active episode")
             if op == "act":
