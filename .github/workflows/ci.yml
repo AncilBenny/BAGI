@@ -27,7 +27,7 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/setup/cumulative-transfer-a' && (contains(github.event.head_commit.message, '[gate-a-competence]') || contains(github.event.head_commit.message, '[gate-a-navigation]') || contains(github.event.head_commit.message, '[gate-a-policy-audit]') || contains(github.event.head_commit.message, '[gate-a-observation-probe]') || contains(github.event.head_commit.message, '[gate-a-categorical]') || contains(github.event.head_commit.message, '[gate-a-shared-interface]') || contains(github.event.head_commit.message, '[gate-a-sequential-pilot]') || contains(github.event.head_commit.message, '[gate-a-plasticity]') || contains(github.event.head_commit.message, '[gate-a-critic]') || contains(github.event.head_commit.message, '[gate-a-actor-probe]') || contains(github.event.head_commit.message, '[gate-a-rehearsal]') || contains(github.event.head_commit.message, '[gate-a-active-contract]') || contains(github.event.head_commit.message, '[gate-a-active-study]'))
         run: pip install -e '.[rl]'
       - name: Install pinned recurrent replay compatibility controls
-        if: ((github.event_name == 'push' && github.ref == 'refs/heads/setup/cumulative-transfer-a' && contains(github.event.head_commit.message, '[gate-a-replay-contract]')) || (github.event_name == 'push' && github.ref == 'refs/heads/setup/feature-outcome-probe' && contains(github.event.head_commit.message, '[gate-a-feature-outcome-probe]'))) || (github.event_name == 'push' && github.ref == 'refs/heads/setup/projection-probe' && contains(github.event.head_commit.message, '[gate-a-projection-probe]')) || (github.event_name == 'push' && github.ref == 'refs/heads/setup/projection-probe' && contains(github.event.head_commit.message, '[gate-a-amago-bridge]')) || (github.event_name == 'push' && github.ref == 'refs/heads/setup/projection-probe' && contains(github.event.head_commit.message, '[gate-a-amago-live]')) || (github.event_name == 'push' && github.ref == 'refs/heads/setup/projection-probe' && contains(github.event.head_commit.message, '[gate-a-amago-competence]'))
+        if: ((github.event_name == 'push' && github.ref == 'refs/heads/setup/cumulative-transfer-a' && contains(github.event.head_commit.message, '[gate-a-replay-contract]')) || (github.event_name == 'push' && github.ref == 'refs/heads/setup/feature-outcome-probe' && contains(github.event.head_commit.message, '[gate-a-feature-outcome-probe]'))) || (github.event_name == 'push' && github.ref == 'refs/heads/setup/projection-probe' && contains(github.event.head_commit.message, '[gate-a-projection-probe]')) || (github.event_name == 'push' && github.ref == 'refs/heads/setup/projection-probe' && contains(github.event.head_commit.message, '[gate-a-amago-bridge]')) || (github.event_name == 'push' && github.ref == 'refs/heads/setup/projection-probe' && contains(github.event.head_commit.message, '[gate-a-amago-live]')) || (github.event_name == 'push' && github.ref == 'refs/heads/setup/projection-probe' && contains(github.event.head_commit.message, '[gate-a-amago-competence]')) || (github.event_name == 'push' && github.ref == 'refs/heads/setup/amago-stability-parity' && contains(github.event.head_commit.message, '[gate-a-amago-swap]'))
         run: |
           pip install -e '.[recurrent-replay]'
           python -c 'import torchrl, tensordict; from importlib.metadata import version; print({p: version(p) for p in ("torch", "torchrl", "tensordict")})'
@@ -1067,9 +1067,20 @@ jobs:
           TORCH_COMPILE_DISABLE: "1"
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git cat-file -p HEAD | grep '^parent ')" = "parent a751db9457c730f9dbbb26831bd84d37f4e6c27d"
+          test "$(git cat-file -p HEAD | grep '^parent ')" = "parent ea966c44e4607dee275803461e0adbfe16f4bbdf"
           test -z "$(git status --porcelain --untracked-files=no)"
           python -m pytest -q tools/test_amago_swap_contract.py
+          python -m pip check
+          python - <<'PY'
+          from importlib.metadata import version
+          from bagi.experiments.gate_a_cartpole_acquisition import VERSIONS
+          from bagi.experiments.gate_a_amago_live import Client, episode
+          from bagi.experiments.gate_a_amago_competence import write_row
+          actual = {p: version(p) for p in VERSIONS}
+          assert actual == VERSIONS, (actual, VERSIONS)
+          assert all(callable(x) for x in (Client, episode, write_row))
+          print(actual)
+          PY
           bash tools/run_amago_preflight.sh "$RUNNER_TEMP/gate-a-swap-learner"
           test "$(git -C "$RUNNER_TEMP/gate-a-swap-learner/upstream" rev-parse HEAD)" = "54c25ab6da9371614c47352f569a56c0fe938d3b"
           gh api repos/"$GITHUB_REPOSITORY"/actions/artifacts/15387218260/zip > "$RUNNER_TEMP/amago-competence.zip"
