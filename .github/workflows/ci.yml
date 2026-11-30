@@ -1038,7 +1038,7 @@ jobs:
           TORCH_COMPILE_DISABLE: "1"
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git cat-file -p HEAD | grep '^parent ')" = "parent 52a357c4626c897a4781072133fd3fab245d61ba"
+          test "$(git cat-file -p HEAD | grep '^parent ')" = "parent 684b530c4bbb49abb8a5bbe099408f27d46facc5"
           test -z "$(git status --porcelain --untracked-files=no)"
           python -m pytest -q tools/test_amago_stability.py
           bash tools/run_amago_preflight.sh "$RUNNER_TEMP/gate-a-stability-learner"

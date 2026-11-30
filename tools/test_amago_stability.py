@@ -1,5 +1,4 @@
 import torch
-
 from amago_stability import cosine, delta
 
 
