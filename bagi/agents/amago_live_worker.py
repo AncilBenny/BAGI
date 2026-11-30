@@ -74,7 +74,10 @@ def restore_numpy_rng(state):
     np.random.set_state((kind, np.asarray(keys, dtype=np.uint32), pos, gauss, cached))
 
 
-def make_agent():
+def make_agent(profile="rehearsal"):
+    if profile not in ("rehearsal", "competence-v1"):
+        raise ValueError("unknown learner profile")
+    hidden = 8 if profile == "rehearsal" else 64
     import gymnasium as gym
     from amago.nets.traj_encoders import GRUTrajEncoder
 
@@ -88,8 +91,8 @@ def make_agent():
         }),
         rl2_space=gym.spaces.Box(-10, 10, (ACTIONS + 1,), dtype="float32"),
         action_space=gym.spaces.Discrete(ACTIONS), max_seq_len=101,
-        tstep_encoder_type=partial(MatchedTstepEncoder, d_hidden=16, d_output=8),
-        traj_encoder_type=partial(GRUTrajEncoder, d_hidden=8, n_layers=1, d_output=8),
+        tstep_encoder_type=partial(MatchedTstepEncoder, d_hidden=2 * hidden, d_output=hidden),
+        traj_encoder_type=partial(GRUTrajEncoder, d_hidden=hidden, n_layers=1, d_output=hidden),
         num_critics=2, num_critics_td=2, use_multigamma=False, gamma=0.99,
     )
 
@@ -106,12 +109,13 @@ def collate(packets):
 
 
 class Learner:
-    def __init__(self, seed, checkpoint, events, phase, *, resume=False):
+    def __init__(self, seed, checkpoint, events, phase, *, resume=False, profile="rehearsal"):
         torch.set_num_threads(1)
         torch.manual_seed(seed)
         random.seed(seed)
         np.random.seed(seed)
-        self.agent = make_agent().eval()
+        self.profile = profile
+        self.agent = make_agent(profile).eval()
         self.optimizer = torch.optim.Adam(self.agent.trainable_params, lr=0.0003)
         self.ledger = BoundaryReplay(256, seed + 1)
         self.explore = random.Random(seed + 2)
@@ -125,7 +129,9 @@ class Learner:
             state = torch.load(self.checkpoint, weights_only=True, map_location="cpu")
             if state["format"] != "amago-live-rehearsal-v1" or state["seed"] != seed:
                 raise ValueError("incompatible learner checkpoint")
-            if state["source"] != os.environ["GITHUB_SHA"] or state["versions"] != self.versions:
+            if (state.get("profile", "rehearsal") != profile
+                    or state["source"] != os.environ["GITHUB_SHA"]
+                    or state["versions"] != self.versions):
                 raise ValueError("checkpoint source mismatch")
             self.agent.load_state_dict(state["agent"])
             self.optimizer.load_state_dict(state["optimizer"])
@@ -158,14 +164,19 @@ class Learner:
                             "replay_episodes": self.replay_episodes,
                             "replay_transitions": self.replay_transitions})
 
-    def status(self):
+    def status(self, *, digest=True):
         self.boundary()
-        return {"training_digest": self.training_digest(), "next_id": self.ledger.next_id,
+        if type(digest) is not bool:
+            raise ValueError("digest flag must be boolean")
+        result = {"next_id": self.ledger.next_id,
                 "train_actions": self.ledger.train_actions, "eval_actions": self.ledger.eval_actions,
                 "train_episodes": self.ledger.train_episodes, "eval_episodes": self.ledger.eval_episodes,
                 "retained": [len(x) for x in self.ledger.replay], "updates": self.updates,
                 "target_updates": self.target_updates, "replay_episodes": self.replay_episodes,
                 "replay_transitions": self.replay_transitions}
+        if digest:
+            result["training_digest"] = self.training_digest()
+        return result
 
     def policy(self, history, legal):
         n = history.shape[0]
@@ -187,7 +198,7 @@ class Learner:
     def call(self, request):
         op = request["op"]
         if op == "status":
-            return self.status()
+            return self.status(digest=request.get("digest", True))
         if op == "begin":
             self.boundary()
             if request["id"] != self.ledger.next_id:
@@ -237,13 +248,17 @@ class Learner:
                 self.replay_episodes[domain] += 1
                 self.replay_transitions[domain] += decode(packet).actions.size
             return {"loss": float(loss.detach()), "sample_ids": [[d, i] for d, i, _ in samples],
-                    "status": self.status()}
+                    "status": self.status(digest=request.get("digest", True))}
         if op == "save":
             self.boundary()
-            if self.checkpoint.exists():
+            slot = request.get("slot", "midpoint")
+            if slot not in ("midpoint", "final"):
+                raise ValueError("unknown checkpoint slot")
+            target = self.checkpoint if slot == "midpoint" else self.checkpoint.with_name("final.pt")
+            if target.exists():
                 raise ValueError("refuse to overwrite checkpoint")
             state = {"format": "amago-live-rehearsal-v1", "seed": self.seed,
-                     "source": os.environ["GITHUB_SHA"], "versions": self.versions,
+                     "source": os.environ["GITHUB_SHA"], "versions": self.versions, "profile": self.profile,
                      "agent": self.agent.state_dict(), "optimizer": self.optimizer.state_dict(),
                      "ledger": self.ledger.snapshot(), "explore": self.explore.getstate(),
                      "torch_rng": torch.get_rng_state(), "python_rng": random.getstate(),
@@ -251,14 +266,14 @@ class Learner:
                      "target_updates": self.target_updates, "replay_episodes": self.replay_episodes,
                      "replay_transitions": self.replay_transitions,
                      "training_digest": self.training_digest()}
-            temp = self.checkpoint.with_suffix(".tmp")
+            temp = target.with_suffix(".tmp")
             if temp.exists():
                 raise ValueError("checkpoint temp already exists")
             torch.save(state, temp)
             with temp.open("rb") as handle:
                 os.fsync(handle.fileno())
-            temp.rename(self.checkpoint)
-            return {"sha256": hashlib.sha256(self.checkpoint.read_bytes()).hexdigest(),
+            temp.rename(target)
+            return {"sha256": hashlib.sha256(target.read_bytes()).hexdigest(),
                     "status": self.status()}
         raise ValueError("unknown learner command")
 
@@ -270,11 +285,13 @@ def main():
     parser.add_argument("--events", required=True)
     parser.add_argument("--phase", choices=("original", "restored"), required=True)
     parser.add_argument("--resume", action="store_true")
+    parser.add_argument("--profile", choices=("rehearsal", "competence-v1"), default="rehearsal")
     args = parser.parse_args()
     protocol_stdout = sys.stdout
     # Keep upstream diagnostics out of the numeric JSON control channel.
     with contextlib.redirect_stdout(sys.stderr):
-        learner = Learner(args.seed, args.checkpoint, args.events, args.phase, resume=args.resume)
+        learner = Learner(args.seed, args.checkpoint, args.events, args.phase,
+                          resume=args.resume, profile=args.profile)
         for line in sys.stdin:
             req = json.loads(line)
             # Fail process on error. Never retry an ambiguous actual update.

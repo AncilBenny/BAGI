@@ -30,10 +30,10 @@ def to_wire(obs):
 
 
 class Client:
-    def __init__(self, python, checkpoint, events, *, resume=False):
-        command = [str(python), "-m", "bagi.agents.amago_live_worker", "--seed", str(SEED),
+    def __init__(self, python, checkpoint, events, *, resume=False, seed=SEED, profile="rehearsal"):
+        command = [str(python), "-m", "bagi.agents.amago_live_worker", "--seed", str(seed),
                    "--checkpoint", str(checkpoint), "--events", str(events),
-                   "--phase", "restored" if resume else "original"]
+                   "--phase", "restored" if resume else "original", "--profile", profile]
         if resume:
             command.append("--resume")
         self.proc = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -55,10 +55,15 @@ class Client:
             raise RuntimeError(f"learner process failed ({code})")
 
 
-def episode(client, domain, learn, out, trace):
-    before = client.call("status")
+def episode(client, domain, learn, out, trace, *, reset_seed=None, limit=HORIZON,
+            retry=True, retain_packet=True, full_digest=True):
+    if domain not in (0, 1) or type(learn) is not bool or not 1 <= limit <= HORIZON:
+        raise ValueError("invalid native episode request")
+    digest = full_digest or not learn
+    before = client.call("status", digest=digest)
     mode = "train" if learn else "eval"
-    seed = BASE[int(not learn)][domain] + before[f"{mode}_episodes"][domain]
+    seed = (BASE[int(not learn)][domain] + before[f"{mode}_episodes"][domain]
+            if reset_seed is None else reset_seed)
     episode_id = before["next_id"]
     env = SharedActuators(NativePPOEnv(TASKS[domain], seed))
     try:
@@ -66,16 +71,22 @@ def episode(client, domain, learn, out, trace):
         observations = [obs]
         actions, rewards, terms, truncs = [], [], [], []
         client.call("begin", id=episode_id, domain=domain, learn=learn, obs=to_wire(obs))
-        for step in range(HORIZON):
+        native_end = physical = False
+        for step in range(limit):
             choice = client.call("act", id=episode_id, step=step, obs=to_wire(obs))["action"]
             # Retransmit control request only, never execute the environment twice.
-            if client.call("act", id=episode_id, step=step, obs=to_wire(obs))["action"] != choice:
+            if retry and client.call("act", id=episode_id, step=step, obs=to_wire(obs))["action"] != choice:
                 raise RuntimeError("action retry changed policy response")
             if type(choice) is not int or not 0 <= choice < LEGAL[domain]:
                 raise RuntimeError("illegal learner action")
             proposal = [choice, 0] if domain == 0 else [0, choice]
             after, reward, term, trunc, _ = env.step(proposal)
             actual = env.env.episode_actions[-1]
+            native_end = bool(term or trunc)
+            if native_end:
+                physical = bool(env.env.rows[-1]["physical_success"])
+            cut = step + 1 == limit and not native_end
+            trunc = bool(trunc or cut)
             actions.append(actual)
             rewards.append(float(reward))
             terms.append(bool(term))
@@ -94,7 +105,7 @@ def episode(client, domain, learn, out, trace):
                    "terminated": bool(term), "truncated": bool(trunc), "obs": to_wire(after)}
             if client.call("ack", **ack)["count"] != step + 1:
                 raise RuntimeError("learner ack cursor mismatch")
-            if client.call("ack", **ack)["count"] != step + 1:
+            if retry and client.call("ack", **ack)["count"] != step + 1:
                 raise RuntimeError("learner ack retry duplicated action")
             obs = after
             if term or trunc:
@@ -103,13 +114,14 @@ def episode(client, domain, learn, out, trace):
                                 np.asarray(rewards, dtype=np.float32), np.asarray(terms, dtype=bool),
                                 np.asarray(truncs, dtype=bool)))
         receipt = client.call("finish", id=episode_id)
-        if client.call("finish", id=episode_id) != receipt:
+        if retry and client.call("finish", id=episode_id) != receipt:
             raise RuntimeError("episode receipt retry mismatch")
         if receipt != {"episode_id": episode_id, "learn": learn, "domain": domain,
                        "actions": len(actions), "digest": hashlib.sha256(packet).hexdigest()}:
             raise RuntimeError("native/learner episode receipt mismatch")
-        (out / f"episode-{episode_id}.bin").write_bytes(packet)
-        status = client.call("status")
+        if retain_packet:
+            (out / f"episode-{episode_id}.bin").write_bytes(packet)
+        status = client.call("status", digest=digest)
         if status["next_id"] != episode_id + 1:
             raise RuntimeError("learner episode cursor mismatch")
         expected = list(before[f"{mode}_actions"])
@@ -118,7 +130,9 @@ def episode(client, domain, learn, out, trace):
             raise RuntimeError("learner lifetime action mismatch")
         if not learn and status["training_digest"] != before["training_digest"]:
             raise RuntimeError("evaluation changed training state")
-        return {**receipt, "seed": seed, "terminated": terms[-1], "truncated": truncs[-1]}
+        return {**receipt, "seed": seed, "terminated": terms[-1], "truncated": truncs[-1],
+                "physical_success": physical, "native_end": native_end, "reward": sum(rewards),
+                "action_sha256": hashlib.sha256(bytes(actions)).hexdigest()}
     finally:
         env.close()
 
