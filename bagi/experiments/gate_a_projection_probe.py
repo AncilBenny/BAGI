@@ -30,6 +30,7 @@ from bagi.experiments.gate_a_feature_outcome_probe import (
 from bagi.experiments.gate_a_plastic_retention import weighted_gradients
 from bagi.experiments.gate_a_replay_competence import SEEDS, counters
 from bagi.experiments.gate_a_replay_match import CarryB4
+from bagi.experiments.gate_a_representation_probe import domain_metrics
 from bagi.experiments.gate_a_retention import rows, same_replay
 from bagi.experiments.gate_a_sequential_replay import (
     ARM,
@@ -123,7 +124,10 @@ def inspect(model, old, new, registered):
     rngs = [g.get_state().clone() for g in model.generators]
     torch_rng = torch.random.get_rng_state()
     replay = [rows(buffer) for buffer in model.replay]
-    output = []
+    # Match the original inspect_model call order before comparing archived directions.
+    domain_metrics(model, old[:32], 0)
+    domain_metrics(model, new[:64], 1)
+    captured = []
     for index, prior in enumerate(registered):
         a, b = old[2 * index:2 * index + 2], new[4 * index:4 * index + 4]
         # Second disjoint set of exploratory replay episodes, NOT independent holdouts.
@@ -138,7 +142,13 @@ def inspect(model, old, new, registered):
                             ("adam_b_cosine", cosine(raw_b, direction)),
                             ("adam_norm", float(direction.norm()))):
             require(isclose(prior[name], value, rel_tol=2e-4, abs_tol=2e-6),
-                    "Prior direction did not reproduce: " + name)
+                    f"Prior direction did not reproduce: pair={index} {name} "
+                    f"prior={prior[name]:.17g} current={value:.17g}")
+        captured.append((index, batches, raw_a, raw_b, direction))
+    # Do not interleave gradient generation with transient parameter writes.
+    require(equal_state(model.loss.state_dict(), state), "Direction capture mutated state")
+    output = []
+    for index, batches, raw_a, raw_b, direction in captured:
         projected = project_descent(direction, raw_a, raw_b)
         base = losses(model, batches)
         record = {"index": index, "base": base,
@@ -213,6 +223,8 @@ def run(initial_archive, feature_archive, prior_archive, output):
                     and all(equal_state(m.teacher.state_dict(), pre.net.state_dict())
                             for m in (carry, anchored)), "Checkpoint/replay provenance")
             for stage, model in zip(STAGES, models, strict=True):
+                print(json.dumps({"seed": seed, "stage": stage,
+                                  "phase": "reproduce archived directions"}), flush=True)
                 result = inspect(model, old, new, registered[seed, stage])
                 results.append({"seed": seed, "stage": stage, **result})
                 print(json.dumps({"seed": seed, "stage": stage, **result["summary"]}),
