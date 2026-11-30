@@ -1027,3 +1027,32 @@ jobs:
           path: ${{ runner.temp }}/ci-provenance/ci_provenance.json
           if-no-files-found: error
           retention-days: 30
+
+      - name: Registered AMAGO stability upstream diagnostic
+        id: gate_a_amago_stability_parity
+        if: github.event_name == 'push' && github.ref == 'refs/heads/setup/amago-stability-parity' && contains(github.event.head_commit.message, '[gate-a-amago-stability-parity]')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TORCH_VERSION: "2.15.0"
+          WANDB_MODE: disabled
+          TORCH_COMPILE_DISABLE: "1"
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git cat-file -p HEAD | grep '^parent ')" = "parent 52a357c4626c897a4781072133fd3fab245d61ba"
+          test -z "$(git status --porcelain --untracked-files=no)"
+          python -m pytest -q tools/test_amago_stability.py
+          bash tools/run_amago_preflight.sh "$RUNNER_TEMP/gate-a-stability-learner"
+          test "$(git -C "$RUNNER_TEMP/gate-a-stability-learner/upstream" rev-parse HEAD)" = "54c25ab6da9371614c47352f569a56c0fe938d3b"
+          gh api repos/"$GITHUB_REPOSITORY"/actions/artifacts/15387218260/zip > "$RUNNER_TEMP/amago-competence.zip"
+          mkdir "$RUNNER_TEMP/gate-a-stability-results"
+          export PYTHONPATH="$GITHUB_WORKSPACE"
+          "$RUNNER_TEMP/gate-a-stability-learner/learner/bin/python" tools/amago_stability.py "$RUNNER_TEMP/amago-competence.zip" "$RUNNER_TEMP/gate-a-stability-results/summary.json"
+      - uses: actions/upload-artifact@v4
+        if: always() && (steps.gate_a_amago_stability_parity.outcome == 'success' || steps.gate_a_amago_stability_parity.outcome == 'failure')
+        with:
+          name: bagi-gate-a-amago-stability-parity-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/gate-a-stability-results/summary.json
+            ${{ runner.temp }}/gate-a-stability-learner/learner-freeze.txt
+            ${{ runner.temp }}/gate-a-stability-learner/pytest.log
+          if-no-files-found: warn
