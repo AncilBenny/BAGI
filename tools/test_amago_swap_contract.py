@@ -17,8 +17,8 @@ def test_swap_only_online_actor():
 
 
 def test_compare():
-    row = dict(seed=5, learn=False, domain=1, actions=100, physical_success=True,
-               action_sha256='a', digest='b')
+    row = {'seed': 5, 'learn': False, 'domain': 1, 'actions': 100, 'physical_success': True,
+           'action_sha256': 'a', 'digest': 'b'}
     assert compare([row], [row], [5], 1)['historical_exact'] == 1
     assert compare([row], [row | {'digest': 'c'}], [5], 1)['historical_exact'] == 0
     with pytest.raises(ValueError):

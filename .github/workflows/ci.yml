@@ -1067,7 +1067,7 @@ jobs:
           TORCH_COMPILE_DISABLE: "1"
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git cat-file -p HEAD | grep '^parent ')" = "parent ea6952149fbe57f49bedc582e0f4d8bff628fda9"
+          test "$(git cat-file -p HEAD | grep '^parent ')" = "parent a751db9457c730f9dbbb26831bd84d37f4e6c27d"
           test -z "$(git status --porcelain --untracked-files=no)"
           python -m pytest -q tools/test_amago_swap_contract.py
           bash tools/run_amago_preflight.sh "$RUNNER_TEMP/gate-a-swap-learner"
