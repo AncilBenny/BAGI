@@ -35,6 +35,23 @@ jobs:
         run: ruff check .
       - name: Tests
         run: pytest -q
+      - name: AMAGO isolated learner compatibility preflight
+        if: github.event_name == 'push' && github.ref == 'refs/heads/setup/projection-probe' && contains(github.event.head_commit.message, '[gate-a-amago-preflight]')
+        env:
+          TORCH_VERSION: "2.15.0"
+          WANDB_MODE: disabled
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test -z "$(git status --porcelain --untracked-files=no)"
+          bash tools/run_amago_preflight.sh "$RUNNER_TEMP/gate-a-amago"
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/setup/projection-probe' && contains(github.event.head_commit.message, '[gate-a-amago-preflight]')
+        with:
+          name: bagi-gate-a-amago-preflight-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/gate-a-amago/learner-freeze.txt
+            ${{ runner.temp }}/gate-a-amago/pytest.log
+          if-no-files-found: error
       - name: Require recurrent replay compatibility tests
         if: ((github.event_name == 'push' && github.ref == 'refs/heads/setup/cumulative-transfer-a' && contains(github.event.head_commit.message, '[gate-a-replay-contract]')) || (github.event_name == 'push' && github.ref == 'refs/heads/setup/feature-outcome-probe' && contains(github.event.head_commit.message, '[gate-a-feature-outcome-probe]'))) || (github.event_name == 'push' && github.ref == 'refs/heads/setup/projection-probe' && contains(github.event.head_commit.message, '[gate-a-projection-probe]'))
         run: |
