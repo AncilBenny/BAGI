@@ -4,7 +4,16 @@ import hashlib
 import numpy as np
 import pytest
 
-from bagi.agents.amago_episode_bridge import ACTIONS, HEADER, LEGAL, WIDTH, Episode, amago_fields, decode, encode
+from bagi.agents.amago_episode_bridge import (
+    ACTIONS,
+    HEADER,
+    LEGAL,
+    WIDTH,
+    Episode,
+    amago_fields,
+    decode,
+    encode,
+)
 
 
 def episode(domain=1, terminated=False, truncated=True):
