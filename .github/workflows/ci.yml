@@ -27,7 +27,7 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/setup/cumulative-transfer-a' && (contains(github.event.head_commit.message, '[gate-a-competence]') || contains(github.event.head_commit.message, '[gate-a-navigation]') || contains(github.event.head_commit.message, '[gate-a-policy-audit]') || contains(github.event.head_commit.message, '[gate-a-observation-probe]') || contains(github.event.head_commit.message, '[gate-a-categorical]') || contains(github.event.head_commit.message, '[gate-a-shared-interface]') || contains(github.event.head_commit.message, '[gate-a-sequential-pilot]') || contains(github.event.head_commit.message, '[gate-a-plasticity]') || contains(github.event.head_commit.message, '[gate-a-critic]') || contains(github.event.head_commit.message, '[gate-a-actor-probe]') || contains(github.event.head_commit.message, '[gate-a-rehearsal]') || contains(github.event.head_commit.message, '[gate-a-active-contract]') || contains(github.event.head_commit.message, '[gate-a-active-study]'))
         run: pip install -e '.[rl]'
       - name: Install pinned recurrent replay compatibility controls
-        if: (github.event_name == 'push' && github.ref == 'refs/heads/setup/cumulative-transfer-a' && contains(github.event.head_commit.message, '[gate-a-replay-contract]')) || (github.event_name == 'push' && github.ref == 'refs/heads/setup/feature-outcome-probe' && contains(github.event.head_commit.message, '[gate-a-feature-outcome-probe]'))
+        if: ((github.event_name == 'push' && github.ref == 'refs/heads/setup/cumulative-transfer-a' && contains(github.event.head_commit.message, '[gate-a-replay-contract]')) || (github.event_name == 'push' && github.ref == 'refs/heads/setup/feature-outcome-probe' && contains(github.event.head_commit.message, '[gate-a-feature-outcome-probe]'))) || (github.event_name == 'push' && github.ref == 'refs/heads/setup/projection-probe' && contains(github.event.head_commit.message, '[gate-a-projection-probe]'))
         run: |
           pip install -e '.[recurrent-replay]'
           python -c 'import torchrl, tensordict; from importlib.metadata import version; print({p: version(p) for p in ("torch", "torchrl", "tensordict")})'
@@ -36,10 +36,10 @@ jobs:
       - name: Tests
         run: pytest -q
       - name: Require recurrent replay compatibility tests
-        if: (github.event_name == 'push' && github.ref == 'refs/heads/setup/cumulative-transfer-a' && contains(github.event.head_commit.message, '[gate-a-replay-contract]')) || (github.event_name == 'push' && github.ref == 'refs/heads/setup/feature-outcome-probe' && contains(github.event.head_commit.message, '[gate-a-feature-outcome-probe]'))
+        if: ((github.event_name == 'push' && github.ref == 'refs/heads/setup/cumulative-transfer-a' && contains(github.event.head_commit.message, '[gate-a-replay-contract]')) || (github.event_name == 'push' && github.ref == 'refs/heads/setup/feature-outcome-probe' && contains(github.event.head_commit.message, '[gate-a-feature-outcome-probe]'))) || (github.event_name == 'push' && github.ref == 'refs/heads/setup/projection-probe' && contains(github.event.head_commit.message, '[gate-a-projection-probe]'))
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          pytest -q tests/test_gate_a_torchrl_contract.py tests/test_gate_a_torchrl_persistence.py tests/test_gate_a_replay_competence.py tests/test_gate_a_cartpole_acquisition.py tests/test_gate_a_feedforward.py tests/test_gate_a_frozen_td.py tests/test_gate_a_failure_acquisition.py tests/test_gate_a_dual_competence.py tests/test_gate_a_sequential_replay.py tests/test_gate_a_retention.py tests/test_gate_a_retention_fit.py tests/test_gate_a_plastic_retention.py tests/test_gate_a_adaptive_retention.py tests/test_gate_a_replay_match.py tests/test_gate_a_adam_probe.py tests/test_gate_a_midpoint_adam.py tests/test_gate_a_representation_probe.py tests/test_gate_a_feature_anchor.py tests/test_gate_a_feature_outcome_probe.py
+          pytest -q tests/test_gate_a_torchrl_contract.py tests/test_gate_a_torchrl_persistence.py tests/test_gate_a_replay_competence.py tests/test_gate_a_cartpole_acquisition.py tests/test_gate_a_feedforward.py tests/test_gate_a_frozen_td.py tests/test_gate_a_failure_acquisition.py tests/test_gate_a_dual_competence.py tests/test_gate_a_sequential_replay.py tests/test_gate_a_retention.py tests/test_gate_a_retention_fit.py tests/test_gate_a_plastic_retention.py tests/test_gate_a_adaptive_retention.py tests/test_gate_a_replay_match.py tests/test_gate_a_adam_probe.py tests/test_gate_a_midpoint_adam.py tests/test_gate_a_representation_probe.py tests/test_gate_a_feature_anchor.py tests/test_gate_a_feature_outcome_probe.py tests/test_adam_halfspace.py tests/test_gate_a_projection_probe.py
       - name: Registered recurrent replay native competence
         if: github.event_name == 'push' && github.ref == 'refs/heads/setup/cumulative-transfer-a' && contains(github.event.head_commit.message, '[gate-a-replay-contract]') && contains(github.event.head_commit.message, '[gate-a-replay-competence]')
         run: |
@@ -407,6 +407,31 @@ jobs:
         with:
           name: bagi-gate-a-feature-outcome-probe-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/gate-a-feature-outcome-probe
+          if-no-files-found: error
+      - name: Registered frozen nonlinear projection probe
+        if: github.event_name == 'push' && github.ref == 'refs/heads/setup/projection-probe' && contains(github.event.head_commit.message, '[gate-a-projection-probe]')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          gh api repos/${{ github.repository }}/actions/artifacts/15300044017/zip > "$RUNNER_TEMP/projection-initial.zip"
+          gh api repos/${{ github.repository }}/actions/artifacts/15325344648/zip > "$RUNNER_TEMP/projection-feature.zip"
+          gh api repos/${{ github.repository }}/actions/artifacts/15358048640/zip > "$RUNNER_TEMP/projection-prior.zip"
+          python -m bagi.experiments.gate_a_projection_probe --initial "$RUNNER_TEMP/projection-initial.zip" --feature "$RUNNER_TEMP/projection-feature.zip" --prior "$RUNNER_TEMP/projection-prior.zip" --output "$RUNNER_TEMP/gate-a-projection-probe"
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          s = json.loads((Path(os.environ['RUNNER_TEMP']) / 'gate-a-projection-probe' / 'summary.json').read_text())
+          assert s['source'] == {'commit': os.environ['GITHUB_SHA'], 'tracked_worktree_dirty': False}
+          assert s['scientific_pass'] is False and s['actual_gradient_pairs'] == 192
+          assert s['temporary_parameter_perturbations'] == 384
+          assert s['actual_training_actions'] == s['actual_optimizer_updates'] == s['actual_evaluation_actions'] == 0
+          PY
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/setup/projection-probe' && contains(github.event.head_commit.message, '[gate-a-projection-probe]')
+        with:
+          name: bagi-gate-a-projection-probe-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/gate-a-projection-probe
           if-no-files-found: error
       - name: One-off Gate A native feasibility pilot
         if: github.event_name == 'push' && github.ref == 'refs/heads/setup/cumulative-transfer-a' && contains(github.event.head_commit.message, '[gate-a-pilot]')
