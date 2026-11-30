@@ -149,7 +149,7 @@ def inspect(model, old, new, registered):
                   "relative_correction": float((projected - direction).norm())
                   / max(float(direction.norm()), 1e-30)}
         for name, d in (("unmodified", direction), ("projected", projected)):
-            after, actual = perturb(parameters, d, lambda: losses(model, batches))
+            after, actual = perturb(parameters, d, lambda batches=batches: losses(model, batches))
             require(equal_state(model.loss.state_dict(), state), "Online/target restore mismatch")
             record[name] = {"delta": {k: after[k] - base[k] for k in base},
                             "computed_norm": float(d.norm()),
