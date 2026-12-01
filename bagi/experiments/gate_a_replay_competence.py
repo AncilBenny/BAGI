@@ -199,13 +199,16 @@ class NativeReplayRuntime:
 
 
 def run(output, *, seeds=SEEDS, budget=32768, interval=8192, block=256,
-        updates_per_block=8, eval_count=40, arms=ARMS, domains=(0, 1)):
+        updates_per_block=8, eval_count=40, arms=ARMS, domains=(0, 1),
+        monitor_hook=None, seed_base=85_000_000):
     if (not seeds or len(set(seeds)) != len(seeds) or not arms
             or len(set(arms)) != len(arms) or not set(arms) <= set(SUPPORTED_ARMS)
             or not domains or len(set(domains)) != len(domains) or not set(domains) <= {0, 1}
             or min(budget, interval, block, updates_per_block, eval_count) < 1
             or budget % interval or interval % block or budget % (2 * interval)
-            or budget >= 100000 or eval_count >= 100000):
+            or budget >= 100000 or eval_count >= 100000
+            or type(seed_base) is not int or not 0 <= seed_base < 2_000_000_000
+            or (monitor_hook is not None and not callable(monitor_hook))):
         raise ValueError("Invalid exploratory competence registration")
     source = source_revision()
     if source["tracked_worktree_dirty"] is not False:
@@ -223,6 +226,8 @@ def run(output, *, seeds=SEEDS, budget=32768, interval=8192, block=256,
                    "epsilon": 0.2, "episodes_per_update": 4, "horizon": HORIZON},
         "kind": "gate_a_replay_competence", "scientific_pass": False,
     }
+    if monitor_hook is not None or seed_base != 85_000_000:
+        manifest["config"]["seed_base"] = seed_base
     (output / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
     started = time.monotonic()
     results = []
@@ -230,7 +235,7 @@ def run(output, *, seeds=SEEDS, budget=32768, interval=8192, block=256,
           (output / "evaluation.jsonl").open("x") as probes):
         for domain in domains:
             for index, seed in enumerate(seeds):
-                base = 85_000_000 + domain * 10_000_000 + index * 1_000_000
+                base = seed_base + domain * 10_000_000 + index * 1_000_000
                 monitor = range(base + 500_000, base + 500_000 + eval_count)
                 for arm in arms:
                     agent = NativeReplayRuntime(arm, seed)
@@ -242,6 +247,8 @@ def run(output, *, seeds=SEEDS, budget=32768, interval=8192, block=256,
                         probes.write(json.dumps(dict(point, domain=domain, seed=seed,
                                                      arm=arm)) + "\n")
                         probes.flush()
+                        if monitor_hook is not None:
+                            monitor_hook(agent, output, domain, seed, arm, point)
                         if steps == budget:
                             break
                         if steps == budget // 2:

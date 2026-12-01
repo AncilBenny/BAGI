@@ -55,6 +55,11 @@ The AMAGO joint policy anchor improved CartPole mean final success from .3083
 to .9083 but failed the all-seed >=.90 competence gate. See
 [qualified reference comparison](GATE_A_AMAGO_QUALIFIED_REFERENCE.md) for
 completed audit, early competence hypothesis and matched follow-up.
+The qualified reference met the six exploratory final competence thresholds;
+freeze its rule, but the contemporaneous failure-weighted DQN comparator
+still fails three thresholds. See [comparator acquisition snapshots](GATE_A_DQN_ACQUISITION_SNAPSHOTS.md).
+Do not begin scientific sequential confirmation until comparator competence
+and independent grouped split/control requirements are met.
 
 ## Automation during convergence
 

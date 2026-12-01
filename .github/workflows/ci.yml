@@ -27,12 +27,12 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/setup/cumulative-transfer-a' && (contains(github.event.head_commit.message, '[gate-a-competence]') || contains(github.event.head_commit.message, '[gate-a-navigation]') || contains(github.event.head_commit.message, '[gate-a-policy-audit]') || contains(github.event.head_commit.message, '[gate-a-observation-probe]') || contains(github.event.head_commit.message, '[gate-a-categorical]') || contains(github.event.head_commit.message, '[gate-a-shared-interface]') || contains(github.event.head_commit.message, '[gate-a-sequential-pilot]') || contains(github.event.head_commit.message, '[gate-a-plasticity]') || contains(github.event.head_commit.message, '[gate-a-critic]') || contains(github.event.head_commit.message, '[gate-a-actor-probe]') || contains(github.event.head_commit.message, '[gate-a-rehearsal]') || contains(github.event.head_commit.message, '[gate-a-active-contract]') || contains(github.event.head_commit.message, '[gate-a-active-study]'))
         run: pip install -e '.[rl]'
       - name: Install pinned recurrent replay compatibility controls
-        if: ((github.event_name == 'push' && github.ref == 'refs/heads/setup/cumulative-transfer-a' && contains(github.event.head_commit.message, '[gate-a-replay-contract]')) || (github.event_name == 'push' && github.ref == 'refs/heads/setup/feature-outcome-probe' && contains(github.event.head_commit.message, '[gate-a-feature-outcome-probe]'))) || (github.event_name == 'push' && github.ref == 'refs/heads/setup/projection-probe' && contains(github.event.head_commit.message, '[gate-a-projection-probe]')) || (github.event_name == 'push' && github.ref == 'refs/heads/setup/projection-probe' && contains(github.event.head_commit.message, '[gate-a-amago-bridge]')) || (github.event_name == 'push' && github.ref == 'refs/heads/setup/projection-probe' && contains(github.event.head_commit.message, '[gate-a-amago-live]')) || (github.event_name == 'push' && github.ref == 'refs/heads/setup/projection-probe' && contains(github.event.head_commit.message, '[gate-a-amago-competence]')) || (github.event_name == 'push' && github.ref == 'refs/heads/setup/amago-stability-parity' && contains(github.event.head_commit.message, '[gate-a-amago-swap]')) || (github.event_name == 'push' && github.ref == 'refs/heads/setup/amago-stability-parity' && contains(github.event.head_commit.message, '[gate-a-amago-anchor]')) || (github.event_name == 'push' && github.ref == 'refs/heads/setup/amago-stability-parity' && contains(github.event.head_commit.message, '[gate-a-amago-reference]'))
+        if: ((github.event_name == 'push' && github.ref == 'refs/heads/setup/cumulative-transfer-a' && contains(github.event.head_commit.message, '[gate-a-replay-contract]')) || (github.event_name == 'push' && github.ref == 'refs/heads/setup/feature-outcome-probe' && contains(github.event.head_commit.message, '[gate-a-feature-outcome-probe]'))) || (github.event_name == 'push' && github.ref == 'refs/heads/setup/projection-probe' && contains(github.event.head_commit.message, '[gate-a-projection-probe]')) || (github.event_name == 'push' && github.ref == 'refs/heads/setup/projection-probe' && contains(github.event.head_commit.message, '[gate-a-amago-bridge]')) || (github.event_name == 'push' && github.ref == 'refs/heads/setup/projection-probe' && contains(github.event.head_commit.message, '[gate-a-amago-live]')) || (github.event_name == 'push' && github.ref == 'refs/heads/setup/projection-probe' && contains(github.event.head_commit.message, '[gate-a-amago-competence]')) || (github.event_name == 'push' && github.ref == 'refs/heads/setup/amago-stability-parity' && contains(github.event.head_commit.message, '[gate-a-amago-swap]')) || (github.event_name == 'push' && github.ref == 'refs/heads/setup/amago-stability-parity' && contains(github.event.head_commit.message, '[gate-a-amago-anchor]')) || (github.event_name == 'push' && github.ref == 'refs/heads/setup/amago-stability-parity' && contains(github.event.head_commit.message, '[gate-a-amago-reference]')) || (github.event_name == 'push' && github.ref == 'refs/heads/setup/amago-stability-parity' && contains(github.event.head_commit.message, '[gate-a-dqn-acquisition-snapshots]'))
         run: |
           pip install -e '.[recurrent-replay]'
           python -c 'import torchrl, tensordict; from importlib.metadata import version; print({p: version(p) for p in ("torch", "torchrl", "tensordict")})'
       - name: Pin registered AMAGO reference native dependencies
-        if: github.event_name == 'push' && github.ref == 'refs/heads/setup/amago-stability-parity' && contains(github.event.head_commit.message, '[gate-a-amago-reference]')
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/setup/amago-stability-parity' && contains(github.event.head_commit.message, '[gate-a-amago-reference]')) || (github.event_name == 'push' && github.ref == 'refs/heads/setup/amago-stability-parity' && contains(github.event.head_commit.message, '[gate-a-dqn-acquisition-snapshots]'))
         run: |
           python -m pip install 'torch==2.15.0' 'torchrl==0.15.0' 'tensordict==0.15.6' 'gymnasium==1.4.0' 'minigrid==3.2.0' 'numpy==2.4.6'
           python -m pip check
@@ -1217,4 +1217,33 @@ jobs:
         with:
           name: bagi-gate-a-amago-reference-fit-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/gate-a-reference-fit
+          if-no-files-found: warn
+
+      - name: DQN acquisition snapshot diagnostic native smoke
+        id: gate_a_dqn_snapshots_smoke
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/setup/amago-stability-parity' && contains(github.event.head_commit.message, '[gate-a-dqn-acquisition-snapshots]'))
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git cat-file -p HEAD | grep '^parent ')" = "parent edb265b7e5612233e352f09c9405f7e4e55b6880"
+          test -z "$(git status --porcelain --untracked-files=no)"
+          python -m pytest -q tools/test_dqn_monitor_snapshots.py
+          PYTHONPATH="$GITHUB_WORKSPACE" python tools/dqn_monitor_snapshots.py --smoke --output "$RUNNER_TEMP/gate-a-dqn-snapshots-smoke"
+      - uses: actions/upload-artifact@v4
+        if: always() && (steps.gate_a_dqn_snapshots_smoke.outcome == 'success' || steps.gate_a_dqn_snapshots_smoke.outcome == 'failure')
+        with:
+          name: bagi-gate-a-dqn-snapshots-smoke-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/gate-a-dqn-snapshots-smoke
+          if-no-files-found: warn
+      - name: Registered unchanged DQN acquisition snapshot diagnostic
+        id: gate_a_dqn_snapshots
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/setup/amago-stability-parity' && contains(github.event.head_commit.message, '[gate-a-dqn-acquisition-snapshots]')) && steps.gate_a_dqn_snapshots_smoke.outcome == 'success'
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test -z "$(git status --porcelain --untracked-files=no)"
+          PYTHONPATH="$GITHUB_WORKSPACE" python tools/dqn_monitor_snapshots.py --output "$RUNNER_TEMP/gate-a-dqn-snapshots"
+      - uses: actions/upload-artifact@v4
+        if: always() && (steps.gate_a_dqn_snapshots.outcome == 'success' || steps.gate_a_dqn_snapshots.outcome == 'failure')
+        with:
+          name: bagi-gate-a-dqn-snapshots-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/gate-a-dqn-snapshots
           if-no-files-found: warn
