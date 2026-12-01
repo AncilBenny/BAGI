@@ -37,7 +37,7 @@ def checked_save(client, path, *, slot):
     return result
 
 
-def fit(python, output, domain, seed, pilot, base, monitor, *, client_type, episode):
+def fit(python, output, domain, seed, pilot, base, monitor, *, client_type, episode, on_monitor=None):
     """Drive existing public native wrapper with exact actual-action budgets."""
     output = Path(output)
     output.mkdir(parents=True, exist_ok=False)
@@ -70,6 +70,8 @@ def fit(python, output, domain, seed, pilot, base, monitor, *, client_type, epis
                           "actions": sum(r["actions"] for r in evaluation), "episodes": evaluation}
                 curve.append(result)
                 write_row(monitor_log, result)
+                if on_monitor is not None:
+                    on_monitor(client, result, output)
                 if point == pilot.budget:
                     break
                 if point == pilot.budget // 2:

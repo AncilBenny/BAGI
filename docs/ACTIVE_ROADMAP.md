@@ -51,6 +51,10 @@ recycling of recurrent gates, architecture enlargement or LR/replay sweeps.
 Use actual update directions and target/history diagnostics. Require matched
 live controls and independent grouped holdouts before scientific promotion;
 track physical success, native interaction AUC, FWT, BWT and forgetting.
+The AMAGO joint policy anchor improved CartPole mean final success from .3083
+to .9083 but failed the all-seed >=.90 competence gate. See
+[qualified reference comparison](GATE_A_AMAGO_QUALIFIED_REFERENCE.md) for
+completed audit, early competence hypothesis and matched follow-up.
 
 ## Automation during convergence
 

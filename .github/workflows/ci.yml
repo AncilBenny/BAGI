@@ -27,7 +27,7 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/setup/cumulative-transfer-a' && (contains(github.event.head_commit.message, '[gate-a-competence]') || contains(github.event.head_commit.message, '[gate-a-navigation]') || contains(github.event.head_commit.message, '[gate-a-policy-audit]') || contains(github.event.head_commit.message, '[gate-a-observation-probe]') || contains(github.event.head_commit.message, '[gate-a-categorical]') || contains(github.event.head_commit.message, '[gate-a-shared-interface]') || contains(github.event.head_commit.message, '[gate-a-sequential-pilot]') || contains(github.event.head_commit.message, '[gate-a-plasticity]') || contains(github.event.head_commit.message, '[gate-a-critic]') || contains(github.event.head_commit.message, '[gate-a-actor-probe]') || contains(github.event.head_commit.message, '[gate-a-rehearsal]') || contains(github.event.head_commit.message, '[gate-a-active-contract]') || contains(github.event.head_commit.message, '[gate-a-active-study]'))
         run: pip install -e '.[rl]'
       - name: Install pinned recurrent replay compatibility controls
-        if: ((github.event_name == 'push' && github.ref == 'refs/heads/setup/cumulative-transfer-a' && contains(github.event.head_commit.message, '[gate-a-replay-contract]')) || (github.event_name == 'push' && github.ref == 'refs/heads/setup/feature-outcome-probe' && contains(github.event.head_commit.message, '[gate-a-feature-outcome-probe]'))) || (github.event_name == 'push' && github.ref == 'refs/heads/setup/projection-probe' && contains(github.event.head_commit.message, '[gate-a-projection-probe]')) || (github.event_name == 'push' && github.ref == 'refs/heads/setup/projection-probe' && contains(github.event.head_commit.message, '[gate-a-amago-bridge]')) || (github.event_name == 'push' && github.ref == 'refs/heads/setup/projection-probe' && contains(github.event.head_commit.message, '[gate-a-amago-live]')) || (github.event_name == 'push' && github.ref == 'refs/heads/setup/projection-probe' && contains(github.event.head_commit.message, '[gate-a-amago-competence]')) || (github.event_name == 'push' && github.ref == 'refs/heads/setup/amago-stability-parity' && contains(github.event.head_commit.message, '[gate-a-amago-swap]')) || (github.event_name == 'push' && github.ref == 'refs/heads/setup/amago-stability-parity' && contains(github.event.head_commit.message, '[gate-a-amago-anchor]'))
+        if: ((github.event_name == 'push' && github.ref == 'refs/heads/setup/cumulative-transfer-a' && contains(github.event.head_commit.message, '[gate-a-replay-contract]')) || (github.event_name == 'push' && github.ref == 'refs/heads/setup/feature-outcome-probe' && contains(github.event.head_commit.message, '[gate-a-feature-outcome-probe]'))) || (github.event_name == 'push' && github.ref == 'refs/heads/setup/projection-probe' && contains(github.event.head_commit.message, '[gate-a-projection-probe]')) || (github.event_name == 'push' && github.ref == 'refs/heads/setup/projection-probe' && contains(github.event.head_commit.message, '[gate-a-amago-bridge]')) || (github.event_name == 'push' && github.ref == 'refs/heads/setup/projection-probe' && contains(github.event.head_commit.message, '[gate-a-amago-live]')) || (github.event_name == 'push' && github.ref == 'refs/heads/setup/projection-probe' && contains(github.event.head_commit.message, '[gate-a-amago-competence]')) || (github.event_name == 'push' && github.ref == 'refs/heads/setup/amago-stability-parity' && contains(github.event.head_commit.message, '[gate-a-amago-swap]')) || (github.event_name == 'push' && github.ref == 'refs/heads/setup/amago-stability-parity' && contains(github.event.head_commit.message, '[gate-a-amago-anchor]')) || (github.event_name == 'push' && github.ref == 'refs/heads/setup/amago-stability-parity' && contains(github.event.head_commit.message, '[gate-a-amago-reference]'))
         run: |
           pip install -e '.[recurrent-replay]'
           python -c 'import torchrl, tensordict; from importlib.metadata import version; print({p: version(p) for p in ("torch", "torchrl", "tensordict")})'
@@ -1167,4 +1167,48 @@ jobs:
         with:
           name: bagi-gate-a-amago-anchor-fit-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/gate-a-anchor-fit
+          if-no-files-found: warn
+
+      - name: AMAGO qualified reference native engineering smoke
+        id: gate_a_amago_reference_smoke
+        if: github.event_name == 'push' && github.ref == 'refs/heads/setup/amago-stability-parity' && contains(github.event.head_commit.message, '[gate-a-amago-reference]')
+        env:
+          TORCH_VERSION: "2.15.0"
+          WANDB_MODE: disabled
+          TORCH_COMPILE_DISABLE: "1"
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git cat-file -p HEAD | grep '^parent ')" = "parent 110fcee8df8a66f7a43acd30230a1c3379fb54a5"
+          test -z "$(git status --porcelain --untracked-files=no)"
+          python -m pytest -q tools/test_policy_anchor.py tools/test_anchor_reference.py
+          python -m pip check
+          python -c 'from bagi.experiments.gate_a_cartpole_acquisition import VERSIONS; from importlib.metadata import version; assert {p: version(p) for p in VERSIONS} == VERSIONS'
+          bash tools/run_amago_preflight.sh "$RUNNER_TEMP/gate-a-reference-learner"
+          export PYTHONPATH="$GITHUB_WORKSPACE"
+          python tools/amago_anchor_fit.py --qualified-reference --smoke --output "$RUNNER_TEMP/gate-a-reference-smoke" --learner-python "$RUNNER_TEMP/gate-a-reference-learner/learner/bin/python"
+      - uses: actions/upload-artifact@v4
+        if: always() && (steps.gate_a_amago_reference_smoke.outcome == 'success' || steps.gate_a_amago_reference_smoke.outcome == 'failure')
+        with:
+          name: bagi-gate-a-amago-reference-smoke-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/gate-a-reference-smoke
+            ${{ runner.temp }}/gate-a-reference-learner/learner-freeze.txt
+            ${{ runner.temp }}/gate-a-reference-learner/pytest.log
+          if-no-files-found: warn
+      - name: Registered AMAGO matched qualified reference fit
+        id: gate_a_amago_reference
+        if: github.event_name == 'push' && github.ref == 'refs/heads/setup/amago-stability-parity' && contains(github.event.head_commit.message, '[gate-a-amago-reference]') && steps.gate_a_amago_reference_smoke.outcome == 'success'
+        env:
+          WANDB_MODE: disabled
+          TORCH_COMPILE_DISABLE: "1"
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test -z "$(git status --porcelain --untracked-files=no)"
+          export PYTHONPATH="$GITHUB_WORKSPACE"
+          python tools/amago_anchor_fit.py --qualified-reference --output "$RUNNER_TEMP/gate-a-reference-fit" --learner-python "$RUNNER_TEMP/gate-a-reference-learner/learner/bin/python"
+      - uses: actions/upload-artifact@v4
+        if: always() && (steps.gate_a_amago_reference.outcome == 'success' || steps.gate_a_amago_reference.outcome == 'failure')
+        with:
+          name: bagi-gate-a-amago-reference-fit-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/gate-a-reference-fit
           if-no-files-found: warn

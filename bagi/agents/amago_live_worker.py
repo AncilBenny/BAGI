@@ -252,9 +252,9 @@ class Learner:
         if op == "save":
             self.boundary()
             slot = request.get("slot", "midpoint")
-            if slot not in ("midpoint", "final"):
+            if slot not in ("midpoint", "final", "early"):
                 raise ValueError("unknown checkpoint slot")
-            target = self.checkpoint if slot == "midpoint" else self.checkpoint.with_name("final.pt")
+            target = self.checkpoint if slot == "midpoint" else self.checkpoint.with_name(f"{slot}.pt")
             if target.exists():
                 raise ValueError("refuse to overwrite checkpoint")
             state = {"format": "amago-live-rehearsal-v1", "seed": self.seed,
