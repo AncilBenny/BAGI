@@ -1178,7 +1178,7 @@ jobs:
           TORCH_COMPILE_DISABLE: "1"
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git cat-file -p HEAD | grep '^parent ')" = "parent 110fcee8df8a66f7a43acd30230a1c3379fb54a5"
+          test "$(git cat-file -p HEAD | grep '^parent ')" = "parent 7674377b229197b1ed7a2d1531b94d665f06692f"
           test -z "$(git status --porcelain --untracked-files=no)"
           python -m pytest -q tools/test_policy_anchor.py tools/test_anchor_reference.py
           python -m pip check

@@ -214,3 +214,7 @@ Source 110fcee8df8a66f7a43acd30230a1c3379fb54a5, run 46586914502/job 14243494458
 CartPole control vs anchor final by seed 151/157/163: .85/1, .075/.725, 0/1; paired deltas .15/.65/1, mean .60 SD .4272; AUC deltas .26875/.21875/.375, mean .2875. MiniGrid final 1 in both arms all seeds, paired AUC deltas zero. Gate still fails seed157. Actual seed157 exploratory curve before anchor was 0, 1, .775 at 0/8192/16384 actions: an already degraded midpoint reference may limit recovery. Seed163 at 8192 only .425; no universal earlier reference without competence qualification. This is a hypothesis, not proof of reference quality or causation.
 
 - Register [qualified reference comparison](GATE_A_AMAGO_QUALIFIED_REFERENCE.md): vary reference snapshot quality only; activation, KL coefficient and update/action budgets unchanged. Local audit and selection contract five tests passed; native integration requires exact-source CI lint/tests and smoke before full fit. No heldout or new scientific actions in this audit.
+
+## 2026-12-01 — qualified reference CI repair
+
+Run 46622024873/job 142553975435 failed step 7 Ruff I001 and C408 in the new test file. Native smoke and scientific fit skipped; zero training actions. Apply exact import grouping and dictionary literal fixes, update only successor parent provenance assertion; retain original registered comparison and budgets. Independent CI must pass before native execution.
