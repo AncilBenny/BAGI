@@ -113,8 +113,8 @@ def merge_named_event_summaries(rows: list[dict]) -> dict[str, dict]:
         items = [row["by_event"][name] for row in rows if name in row.get("by_event", {})]
         positive = sum(item["positive_count"] for item in items)
         negative = sum(item["negative_count"] for item in items)
-        def weighted(field, count_field):
-            present = [(item[field], item[count_field]) for item in items
+        def weighted(field, count_field, rows=items):
+            present = [(item[field], item[count_field]) for item in rows
                        if item[field] is not None]
             denom = sum(n for _, n in present)
             return sum(value * n for value, n in present) / denom if denom else None
