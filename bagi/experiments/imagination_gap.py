@@ -113,17 +113,21 @@ def merge_named_event_summaries(rows: list[dict]) -> dict[str, dict]:
         items = [row["by_event"][name] for row in rows if name in row.get("by_event", {})]
         positive = sum(item["positive_count"] for item in items)
         negative = sum(item["negative_count"] for item in items)
-        def weighted(field, rows=items):
-            present = [(item[field], item[f"{field.split('_')[0]}_count"])
-                       for item in rows if item[field] is not None]
+        def weighted(field, count_field):
+            present = [(item[field], item[count_field]) for item in items
+                       if item[field] is not None]
             denom = sum(n for _, n in present)
             return sum(value * n for value, n in present) / denom if denom else None
         result[name] = {
             "positive_count": positive, "negative_count": negative,
-            "positive_brier": weighted("positive_brier", positive),
-            "negative_brier": weighted("negative_brier", negative),
-            "positive_probability_mean": weighted("positive_probability_mean", positive),
-            "negative_probability_mean": weighted("negative_probability_mean", negative),
+            "positive_brier": weighted("positive_brier", "positive_count"),
+            "negative_brier": weighted("negative_brier", "negative_count"),
+            "positive_probability_mean": weighted(
+                "positive_probability_mean", "positive_count"
+            ),
+            "negative_probability_mean": weighted(
+                "negative_probability_mean", "negative_count"
+            ),
         }
     return result
 
@@ -213,7 +217,9 @@ def evaluate_trajectory(model, trajectory: list[dict], horizons: list[int],
         if values:
             metrics[horizon].update({
                 key: sum(row[key] for row in values) / len(values)
-                for key in values[0] if key not in EVENT_ERROR_FIELDS
+                for key in values[0]
+                if key not in EVENT_ERROR_FIELDS
+                and isinstance(values[0][key], (int, float))
             })
             metrics[horizon].update(summarize_event_errors(values))
             metrics[horizon]["by_action"] = summarize_action_errors(values)
