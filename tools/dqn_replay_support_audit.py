@@ -5,7 +5,6 @@ import argparse
 import copy
 import hashlib
 import json
-import math
 import os
 import random
 import tempfile
@@ -191,6 +190,7 @@ def audit_checkpoint(path: Path, domain: int, seed: int, step: int) -> dict:
 
 def run(archive_path: Path, output: Path, expected_source: str) -> dict:
     from importlib.metadata import version
+
     from bagi.experiments.gate_a_cartpole_acquisition import VERSIONS
     from bagi.workshop_runtime import source_revision
 
