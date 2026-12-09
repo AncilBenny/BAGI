@@ -53,6 +53,17 @@ def expected_ring_ids(episodes_seen: int, capacity: int = CAPACITY) -> list[int]
     return list(range(max(0, episodes_seen - capacity), episodes_seen))
 
 
+def validate_episode_boundary(terminated: np.ndarray, truncated: np.ndarray) -> bool:
+    """Mirror remember(): a final physical termination and time-limit truncation may coincide."""
+    term = np.asarray(terminated, dtype=np.bool_)
+    trunc = np.asarray(truncated, dtype=np.bool_)
+    if term.ndim != 1 or trunc.shape != term.shape or term.size == 0:
+        raise ValueError("invalid episode boundary arrays")
+    if bool(np.any(term[:-1] | trunc[:-1])) or not bool(term[-1] | trunc[-1]):
+        raise ValueError("invalid episode boundary")
+    return bool(term[-1] and trunc[-1])
+
+
 def nested_equal(left, right) -> bool:
     if isinstance(left, np.ndarray):
         return isinstance(right, np.ndarray) and np.array_equal(left, right)
@@ -138,7 +149,7 @@ def audit_checkpoint(path: Path, domain: int, seed: int, step: int) -> dict:
     ids = [int(row["episode_id"]) for row in episodes]
     legal = 7 if domain == 0 else 2
     actions = np.zeros(legal, dtype=np.int64)
-    terminations = truncations = positive = transitions = 0
+    terminations = truncations = simultaneous_boundaries = positive = transitions = 0
     for row, length in zip(episodes, lengths, strict=True):
         require(1 <= length <= 100, "invalid replay episode length")
         obs = row["observations"][:length + 1]
@@ -150,8 +161,7 @@ def audit_checkpoint(path: Path, domain: int, seed: int, step: int) -> dict:
         term = row["terminated"][:length].cpu().numpy().astype(bool, copy=False)
         trunc = row["truncated"][:length].cpu().numpy().astype(bool, copy=False)
         reward = row["reward"][:length].cpu().numpy()
-        require(not bool(np.any(term[:-1] | trunc[:-1])) and bool(term[-1] ^ trunc[-1]),
-                "invalid episode boundary")
+        simultaneous_boundaries += int(validate_episode_boundary(term, trunc))
         require(bool(np.isfinite(reward).all()), "nonfinite replay reward")
         terminations += int(term.sum())
         truncations += int(trunc.sum())
@@ -174,7 +184,9 @@ def audit_checkpoint(path: Path, domain: int, seed: int, step: int) -> dict:
         "mean_episode_length": float(np.mean(lengths)) if lengths else 0.0,
         "median_episode_length": float(np.median(lengths)) if lengths else 0.0,
         "positive_reward_episodes": positive, "terminated_transitions": terminations,
-        "truncated_transitions": truncations, "action_counts": actions.tolist(),
+        "truncated_transitions": truncations,
+        "simultaneous_terminal_truncation_episodes": simultaneous_boundaries,
+        "action_counts": actions.tolist(),
         "normalized_action_entropy": normalized_entropy(actions),
         "dominant_action_share": float(actions.max() / actions.sum()) if actions.sum() else 0.0,
         "sampled_episode_presentations": calls,
@@ -260,6 +272,26 @@ def test_expected_ring_ids_before_and_after_eviction() -> None:
     assert expected_ring_ids(3, 4) == [0, 1, 2]
     assert expected_ring_ids(4, 4) == [0, 1, 2, 3]
     assert expected_ring_ids(7, 4) == [3, 4, 5, 6]
+
+
+def test_episode_boundary_accepts_environment_simultaneous_termination_and_truncation() -> None:
+    assert validate_episode_boundary(np.array([False, True]), np.array([False, True]))
+    assert validate_episode_boundary(np.array([False, True]), np.array([False, False]))
+    assert validate_episode_boundary(np.array([False, False]), np.array([False, True]))
+
+
+def test_episode_boundary_rejects_early_or_missing_terminal_flags() -> None:
+    for term, trunc in (
+        (np.array([True, False]), np.array([False, True])),
+        (np.array([False, False]), np.array([False, False])),
+        (np.array([True]), np.array([], dtype=np.bool_)),
+    ):
+        try:
+            validate_episode_boundary(term, trunc)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("invalid episode boundary was accepted")
 
 
 def test_nested_equal_checks_tensor_and_container_state() -> None:
