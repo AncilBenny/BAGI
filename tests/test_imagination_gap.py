@@ -136,3 +136,9 @@ def test_action_and_named_event_strata_keep_independent_denominators():
         {"by_action": summarize_action_errors(rows[1:])},
     ])
     assert merged_actions == actions
+
+
+def test_merge_action_summaries_handles_empty_comparison_groups():
+    from bagi.experiments.imagination_gap import merge_action_summaries
+
+    assert merge_action_summaries([{"by_action": {}}]) == {}
