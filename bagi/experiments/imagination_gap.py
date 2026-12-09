@@ -43,6 +43,89 @@ def summarize_event_errors(rows: list[dict]) -> dict:
     }
 
 
+
+def summarize_action_errors(rows: list[dict]) -> dict[str, dict]:
+    """Report recursive prediction errors by the actual recorded action."""
+    metrics = ("cell_accuracy", "whole_observation_accuracy", "reward_mae", "event_brier")
+    result = {}
+    for action in sorted({int(row["action"]) for row in rows}):
+        selected = [row for row in rows if int(row["action"]) == action]
+        result[str(action)] = {
+            "comparisons": len(selected),
+            **{metric: sum(float(row[metric]) for row in selected) / len(selected)
+               for metric in metrics},
+        }
+    return result
+
+
+def summarize_named_event_errors(rows: list[dict]) -> dict[str, dict]:
+    """Keep each causal event's positive and negative labels separate."""
+    result = {}
+    for index, name in enumerate(EVENT_NAMES):
+        positive = [row for row in rows if name in row["actual_events"]]
+        negative = [row for row in rows if name not in row["actual_events"]]
+        positive_errors = [
+            (float(row["event_probabilities"][index]) - 1.0) ** 2
+            for row in positive
+        ]
+        negative_errors = [
+            float(row["event_probabilities"][index]) ** 2
+            for row in negative
+        ]
+        result[name] = {
+            "positive_count": len(positive),
+            "negative_count": len(negative),
+            "positive_brier": sum(positive_errors) / len(positive_errors)
+                if positive_errors else None,
+            "negative_brier": sum(negative_errors) / len(negative_errors)
+                if negative_errors else None,
+            "positive_probability_mean": sum(
+                float(row["event_probabilities"][index]) for row in positive
+            ) / len(positive) if positive else None,
+            "negative_probability_mean": sum(
+                float(row["event_probabilities"][index]) for row in negative
+            ) / len(negative) if negative else None,
+        }
+    return result
+
+
+def merge_action_summaries(rows: list[dict]) -> dict[str, dict]:
+    """Merge per-episode action summaries using their own comparison counts."""
+    actions = sorted({action for row in rows for action in row.get("by_action", {})})
+    result = {}
+    for action in actions:
+        selected = [row["by_action"][action] for row in rows if action in row.get("by_action", {})]
+        count = sum(item["comparisons"] for item in selected)
+        result[action] = {
+            "comparisons": count,
+            **{metric: sum(item[metric] * item["comparisons"] for item in selected) / count
+               for metric in ("cell_accuracy", "whole_observation_accuracy",
+                              "reward_mae", "event_brier")} if count else {},
+        }
+    return result
+
+
+def merge_named_event_summaries(rows: list[dict]) -> dict[str, dict]:
+    """Merge per-episode event strata from counts and means, never episode averages."""
+    result = {}
+    for name in EVENT_NAMES:
+        items = [row["by_event"][name] for row in rows if name in row.get("by_event", {})]
+        positive = sum(item["positive_count"] for item in items)
+        negative = sum(item["negative_count"] for item in items)
+        def weighted(field, count):
+            present = [(item[field], item[f"{field.split('_')[0]}_count"])
+                       for item in items if item[field] is not None]
+            denom = sum(n for _, n in present)
+            return sum(value * n for value, n in present) / denom if denom else None
+        result[name] = {
+            "positive_count": positive, "negative_count": negative,
+            "positive_brier": weighted("positive_brier", positive),
+            "negative_brier": weighted("negative_brier", negative),
+            "positive_probability_mean": weighted("positive_probability_mean", positive),
+            "negative_probability_mean": weighted("negative_probability_mean", negative),
+        }
+    return result
+
 def outcome_errors(predicted_obs, actual_obs, predicted_reward, actual_reward,
                    predicted_events, actual_events) -> dict[str, float]:
     """Compare a predicted outcome against a real transition at one horizon."""
@@ -116,6 +199,11 @@ def evaluate_trajectory(model, trajectory: list[dict], horizons: list[int],
                     "reward_mae", "event_brier",
                 ):
                     recursive_errors[f"teacher_forced_{metric}"] = forced_errors[metric]
+                recursive_errors["action"] = int(real["action"])
+                recursive_errors["actual_events"] = sorted(real["events"])
+                recursive_errors["event_probabilities"] = [
+                    float(value) for value in event_probs.squeeze(0).tolist()
+                ]
                 groups[depth].append(recursive_errors)
     metrics: dict[int, dict] = {}
     for horizon in horizons:
@@ -127,6 +215,8 @@ def evaluate_trajectory(model, trajectory: list[dict], horizons: list[int],
                 for key in values[0] if key not in EVENT_ERROR_FIELDS
             })
             metrics[horizon].update(summarize_event_errors(values))
+            metrics[horizon]["by_action"] = summarize_action_errors(values)
+            metrics[horizon]["by_event"] = summarize_named_event_errors(values)
     return metrics
 
 
@@ -213,11 +303,14 @@ def run(config_path: str) -> dict:
             by_horizon[str(h)] = {"comparisons": count}
             if count:
                 for metric in rows[0]:
-                    if metric != "comparisons" and metric not in EVENT_ERROR_FIELDS:
+                    if (metric != "comparisons" and metric not in EVENT_ERROR_FIELDS
+                            and metric not in ("by_action", "by_event")):
                         by_horizon[str(h)][metric] = (
                             sum(row[metric] * row["comparisons"] for row in rows) / count
                         )
                 by_horizon[str(h)].update(summarize_event_errors(rows))
+                by_horizon[str(h)]["by_action"] = merge_action_summaries(rows)
+                by_horizon[str(h)]["by_event"] = merge_named_event_summaries(rows)
         results[policy] = {"episodes": episodes, "causal_events": stage_counts,
                            "by_horizon": by_horizon}
         print(f"{policy}: events={stage_counts}")
