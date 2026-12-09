@@ -51,15 +51,40 @@ recycling of recurrent gates, architecture enlargement or LR/replay sweeps.
 Use actual update directions and target/history diagnostics. Require matched
 live controls and independent grouped holdouts before scientific promotion;
 track physical success, native interaction AUC, FWT, BWT and forgetting.
-The AMAGO joint policy anchor improved CartPole mean final success from .3083
-to .9083 but failed the all-seed >=.90 competence gate. See
-[qualified reference comparison](GATE_A_AMAGO_QUALIFIED_REFERENCE.md) for
-completed audit, early competence hypothesis and matched follow-up.
-The qualified reference met the six exploratory final competence thresholds;
-freeze its rule, but the contemporaneous failure-weighted DQN comparator
-still fails three thresholds. See [comparator acquisition snapshots](GATE_A_DQN_ACQUISITION_SNAPSHOTS.md).
-Do not begin scientific sequential confirmation until comparator competence
-and independent grouped split/control requirements are met.
+The full-budget single-task DQN acquisition run 46680471785
+(source 1993522e78dbf21e722d4ea493b910794671fed5) reached final physical
+monitor means of 39/40, 40/40 and 38/40 on MiniGrid, and 40/40, 40/40 and
+39/40 on CartPole. This supersedes the earlier short-run comparator
+acquisition failure only; separate single-task fits are not a fresh4B control,
+sequential carry, or transfer evidence. See
+[comparator acquisition snapshots](GATE_A_DQN_ACQUISITION_SNAPSHOTS.md).
+The shared-midpoint experiment 46279601504 compares a new unchanged live
+control with byte-identical reset-moments and 5x-LR forks. Relative to live
+carry, reset-moments B-AUC gains are seed-heterogeneous (-.0125, 0, +.23125)
+with comparable A-final retention; the reset also restarts Adam's local step
+and is diagnostic, not a persistent optimizer success. The 5x-LR B-AUC gains
+(+.240625, +.021875, +.23125) accompany catastrophic A-final changes
+(-.625, -.90, -.825). Keep the quarter-ratio/Q anchor; do not promote global
+LR, raw PCGrad, or an optimizer projection. Historical controls diverged from
+the new live control and remain exploratory context only. See
+[representation and target probe](GATE_A_REPRESENTATION_PROBE.md).
+The pinned AMAGO source is UT-Austin-RPL/amago@54c25ab6da9371614c47352f569a56c0fe938d3b
+(version 3.4.0, MIT); its Gymnasium <=0.29.1 constraint requires the
+separate learner environment, and its discrete Agent2/Gumbel route is
+documented as limited-testing. BAGI's GRU/two-critic/legal-mask adapter is a
+custom actor-critic adaptation, not recurrent DQN or exact AMAGO-2 and not
+yet a qualified continual-learning baseline. See
+[AMAGO qualification notes](GATE_A_AMAGO_COMPETENCE.md), the
+[upstream license](https://github.com/UT-Austin-RPL/amago/blob/54c25ab6da9371614c47352f569a56c0fe938d3b/LICENSE),
+[dependency metadata](https://github.com/UT-Austin-RPL/amago/blob/54c25ab6da9371614c47352f569a56c0fe938d3b/pyproject.toml),
+and the [AMAGO](https://openreview.net/forum?id=M6XWoEdmwf) /
+[AMAGO-2](https://openreview.net/forum?id=OSHaRf4TVU) papers.
+The read-only replay-support audit of DQN artifact 15507158489 is being
+reproduced under the exact pinned recurrent dependencies; it launches no
+training or evaluation. Do not begin independent sequential confirmation
+until the compatible maintained continual baseline, contemporaneous fresh
+and frozen controls, independent review, and grouped held-out splits are
+qualified.
 
 ## Automation during convergence
 
