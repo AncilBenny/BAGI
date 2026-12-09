@@ -96,12 +96,13 @@ def merge_action_summaries(rows: list[dict]) -> dict[str, dict]:
     for action in actions:
         selected = [row["by_action"][action] for row in rows if action in row.get("by_action", {})]
         count = sum(item["comparisons"] for item in selected)
-        result[action] = {
-            "comparisons": count,
-            **{metric: sum(item[metric] * item["comparisons"] for item in selected) / count
-               for metric in ("cell_accuracy", "whole_observation_accuracy",
-                              "reward_mae", "event_brier")} if count else {},
-        }
+        result[action] = {"comparisons": count}
+        if count:
+            result[action].update({
+                metric: sum(item[metric] * item["comparisons"] for item in selected) / count
+                for metric in ("cell_accuracy", "whole_observation_accuracy",
+                               "reward_mae", "event_brier")
+            })
     return result
 
 
