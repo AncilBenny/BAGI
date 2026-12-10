@@ -212,8 +212,10 @@ def evaluate_trajectory(model, trajectory: list[dict], horizons: list[int],
         metrics[horizon] = {"comparisons": len(values)}
         if values:
             metrics[horizon].update({
-                key: sum(row[key] for row in values) / len(values)
-                for key in values[0] if key not in EVENT_ERROR_FIELDS
+                key: sum(float(row[key]) for row in values) / len(values)
+                for key, value in values[0].items()
+                if key not in EVENT_ERROR_FIELDS and key != "action"
+                and isinstance(value, (int, float))
             })
             metrics[horizon].update(summarize_event_errors(values))
             metrics[horizon]["by_action"] = summarize_action_errors(values)
