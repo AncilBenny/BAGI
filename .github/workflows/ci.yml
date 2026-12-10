@@ -30,7 +30,9 @@ jobs:
         if: (github.event_name == 'push' && github.ref == 'refs/heads/setup/cumulative-transfer-a' && (contains(github.event.head_commit.message, '[gate-a-replay-contract]') || contains(github.event.head_commit.message, '[gate-a-feature-outcome-probe]'))) || (github.event_name == 'push' && github.ref == 'refs/heads/setup/feature-outcome-probe' && contains(github.event.head_commit.message, '[gate-a-feature-outcome-probe]'))
         run: |
           pip install -e '.[recurrent-replay]'
-          python -c 'import torchrl, tensordict; from importlib.metadata import version; print({p: version(p) for p in ("torch", "torchrl", "tensordict")})'
+          # Gate A frozen archives were recorded with MiniGrid 3.2.0; the base extra otherwise floats to 3.3.x.
+          pip install --no-deps 'minigrid==3.2.0'
+          python -c 'import torchrl, tensordict; from importlib.metadata import version; actual = {p: version(p) for p in ("torch", "torchrl", "tensordict", "gymnasium", "minigrid", "numpy")}; expected = {"torch": "2.15.0", "torchrl": "0.15.0", "tensordict": "0.15.6", "gymnasium": "1.4.0", "minigrid": "3.2.0", "numpy": "2.4.6"}; print(actual); assert actual == expected, f"Frozen Gate A dependency mismatch: {actual!r}"'
       - name: Lint
         run: ruff check .
       - name: Tests
