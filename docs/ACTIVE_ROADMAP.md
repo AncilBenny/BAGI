@@ -74,3 +74,31 @@ requires a matching adapter compatibility ID. Use a new runtime constructed
 with the restored learner, then restore its outcome snapshot. Frozen mode
 skips learning hooks; callers must use the greedy policy and independent data
 for evaluation. These integration tests do not establish native generalization.
+
+### Frozen TD / recurrent-history follow-up (2026-12-10)
+
+The repaired frozen TD diagnostic executed on exact source
+`2a7b85391bcf44bd75a3ce7c2efd4f5fbd3f3e3d` (CI
+[48569302421](https://github.com/AncilBenny/BAGI/actions/runs/48569302421),
+artifact [16416183007](https://github.com/AncilBenny/BAGI/actions/runs/48569302421/artifacts/16416183007)).
+It reconstructed 1,776 archived episodes / 87,409 public-action evaluation
+actions, with zero training actions, optimizer updates or replay presentations.
+Retained previous-action ablation flips were 7.4–12.6%, versus 35.6–45.5%
+for zeroing the four physical slots; greedy-monitor dependence differed by arm.
+These are off-manifold sensitivities, not causal feature tests. Mean absolute
+end-bootstrap deltas were small, but timeout/cut strata and per-seed tails
+remain to be checked. Physical success in archived trajectories is not a
+competence gate. See the append-only log for full counters and per-arm values.
+
+Decision: no optimizer, LR, projection or architecture intervention is justified.
+Keep the quarter-ratio/Q anchor. Next isolate recurrent history reconstruction,
+shift alignment, online/target drift and terminal-versus-timeout TD tails on the
+same frozen archives and identical exploratory replay batches. BAGI reconstructs
+full histories and has no stored hidden-state starts, so R2D2 staleness remains
+a hypothesis only. Do not count this as an executed-update conflict or learning
+result. This diagnostic sequence follows the distinction between optimizer
+history and representation plasticity in
+[Adam on Local Time (Ellis et al., NeurIPS 2024)](https://proceedings.neurips.cc/paper_files/paper/2024/hash/f2733d3b0dde1d74995f35a9cf442d38-Abstract-Conference.html),
+and avoids applying feed-forward recycling claims from
+[ReDo (Sokar et al., ICML 2023)](https://proceedings.mlr.press/v202/sokar23a.html)
+to coupled recurrent gates.
