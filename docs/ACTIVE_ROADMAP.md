@@ -102,3 +102,10 @@ history and representation plasticity in
 and avoids applying feed-forward recycling claims from
 [ReDo (Sokar et al., ICML 2023)](https://proceedings.mlr.press/v202/sokar23a.html)
 to coupled recurrent gates.
+
+
+### Sign-corrected Adam direction audit (2026-12-11)
+
+The exact-source frozen probe on `0c646ebbf17edba9675a9dc0bef658c6bd5c95ba` passed CI and produced artifact [16537859713](https://github.com/AncilBenny/BAGI/actions/runs/48814606500/artifacts/16537859713) (SHA256 `4068b12f27b7389f06bfae1af8e0cfb3f0f3829f3be6878023f76e0318ba29b7`). Across 576 retrospective pairs, the carry4B hypothetical mixed Adam displacement norm averaged .0127 across seed means versus .0768 after zeroing moments/step (about 6.1×); B descent cosine changed -.0817 to -.1083, while A remained similar (-.1055 to -.1109). Seed-level B conflict was .2656/0/0 carried and 0/0/0 reset. These are computed counterfactual directions, not executed updates; pre-stage results do not show the same reset advantage. No optimizer intervention follows from this alone.
+
+**Provenance caveat:** this Adam probe used `FreshB2`/the fresh2B archive, not fresh4B. Never relabel it. The verified historical fresh4B archive is available to the separate representation probe, which also contains per-layer Adam moments/update ratios, recurrent gate/history checks and online/target TD diagnostics. Its previous Adam cosine fields used the pre-repair sign and require a corrected rerun. Next: run that existing frozen representation/target probe on exact source with corrected descent sign, including A-pre, carry4B and historical fresh4B at matched B experience; keep fresh4B contextual (not contemporaneous). Keep the quarter-ratio/Q anchor, no 5× LR or Adam-Rel selection, and no held-out access. This decision follows the mechanism separation in [Adam on Local Time (Ellis et al., NeurIPS 2024)](https://proceedings.neurips.cc/paper_files/paper/2024/hash/f2733d3b0dde1d74995f35a9cf442d38-Abstract-Conference.html) and the recurrent-architecture caution in [ReDo (Sokar et al., ICML 2023)](https://proceedings.mlr.press/v202/sokar23a.html).
