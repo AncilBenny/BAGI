@@ -31,3 +31,14 @@ If Adam changes conflict systematically, consider a separately registered
 matched moment-state ablation (diagnostic reset is not persistent learner
 success). If not, prioritize representation/policy interference and
 maintained baseline compatibility. No reserved data; gates unchanged.
+
+
+## 2026-12-11 exact-source outcome
+
+Repair source `0c646ebbf17edba9675a9dc0bef658c6bd5c95ba`, CI [48814606500](https://github.com/AncilBenny/BAGI/actions/runs/48814606500), artifact [16537859713](https://github.com/AncilBenny/BAGI/actions/runs/48814606500/artifacts/16537859713), SHA256 `4068b12f27b7389f06bfae1af8e0cfb3f0f3829f3be6878023f76e0318ba29b7`. Exact-source Ruff, pytest, pinned TorchRL/TensorDict install, recurrent compatibility tests and registered frozen probe passed. Artifact source exact and clean; versions torch 2.15.0 / torchrl 0.15.0 / tensordict 0.15.6 / gymnasium 1.4.0 / minigrid 3.2.0 / numpy 2.4.6.
+
+The 576-pair result has zero native actions, optimizer/target updates, replay presentations or evaluation actions. At carry4B, hypothetical mixed Adam norm .0127 mean across three seed means (between-seed SD .0022) versus .0768 (.0008) after moment/step reset. A/B descent cosines were -.1055/-.0817 carried versus -.1109/-.1083 reset. B conflict fraction per seed .265625/0/0 carried and 0/0/0 reset. A-pre behaves differently (carried/reset norm .1298/.0796 and reset B cosine less negative), so reset is not a uniform solution. No optimizer intervention is selected.
+
+**Important:** this registered script imports `FreshB2` and reads `fresh_b2`; its fresh stage is fresh2B, not fresh4B. It cannot support a fresh4B comparison. The verified historical fresh4B archive is consumed by the separate representation probe; that remains contextual, not a contemporaneous control. Also, the prior representation artifact's optimizer cosine/conflict fields used the pre-repair positive-sign helper and must be recalculated; its independent feature/gate/target descriptive metrics remain separate.
+
+Next exact action: rerun the existing frozen representation/target probe with corrected Adam descent sign and its verified A-pre, shared-midpoint branches and fresh4B archive. It yields 288 paired batches and layerwise moment/update/gradient diagnostics plus recurrent/target metrics. Do not treat it as training or independent confirmation. Preserve matched live control, existing gates, quarter-ratio/Q anchor and held-out boundary. Research references: [Ellis et al., Adam on Local Time](https://proceedings.neurips.cc/paper_files/paper/2024/hash/f2733d3b0dde1d74995f35a9cf442d38-Abstract-Conference.html); [Sokar et al., ReDo](https://proceedings.mlr.press/v202/sokar23a.html).
