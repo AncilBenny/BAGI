@@ -1013,7 +1013,7 @@ jobs:
           pr = event["pull_request"]
           merge = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
           commit = subprocess.check_output(["git", "cat-file", "-p", "HEAD"], text=True)
-          parents = [line.split()[1] for line in commit.split("\\n\\n", 1)[0].splitlines()
+          parents = [line.split()[1] for line in commit.split("\n\n", 1)[0].splitlines()
                      if line.startswith("parent ")]
           expected = [pr["base"]["sha"], pr["head"]["sha"]]
           audit = inspect_pr_merge(
