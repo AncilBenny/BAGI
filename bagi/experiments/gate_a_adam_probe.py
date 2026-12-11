@@ -195,8 +195,8 @@ def probe(model, old, new):
                     zip(model.generators, before[2], strict=True)), "Probe changed counters/RNG")
     summary = {key: mean(row[key] for row in records) for key in records[0]}
     for name in ("mixed_raw", "mixed_adam", "mixed_reset_adam", "b_only_adam"):
-        summary[name + "_a_conflict_fraction"] = mean(row[name + "_a_cosine"] < 0 for row in records)
-        summary[name + "_b_conflict_fraction"] = mean(row[name + "_b_cosine"] < 0 for row in records)
+        summary[name + "_a_conflict_fraction"] = mean(row[name + "_a_cosine"] > 0 for row in records)
+        summary[name + "_b_conflict_fraction"] = mean(row[name + "_b_cosine"] > 0 for row in records)
     return {"pairs": len(records), "means": summary, "records": records}
 
 

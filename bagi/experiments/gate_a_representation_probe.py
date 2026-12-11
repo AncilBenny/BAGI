@@ -236,8 +236,8 @@ def gradient_metrics(model, old, new):
                 "scaled_gradient_quantiles": quantiles(g.abs() / (v + group["eps"]))}
         output.append(record)
     return {"pairs": BATCHES, "mean_adam_norm": mean(r["adam_norm"] for r in output),
-            "a_conflict_fraction": mean(r["adam_a_cosine"] < 0 for r in output),
-            "b_conflict_fraction": mean(r["adam_b_cosine"] < 0 for r in output), "records": output}
+            "a_conflict_fraction": mean(r["adam_a_cosine"] > 0 for r in output),
+            "b_conflict_fraction": mean(r["adam_b_cosine"] > 0 for r in output), "records": output}
 
 
 def inspect_model(model, old, new):

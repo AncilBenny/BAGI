@@ -25,4 +25,4 @@ def test_adam_direction(reset):
         opt = torch.optim.Adam([p], lr=.0003)
     p.grad = grad
     opt.step()
-    assert torch.allclose(predicted, before - p.detach(), atol=1e-12, rtol=1e-8)
+    assert torch.allclose(predicted, p.detach() - before, atol=1e-12, rtol=1e-8)\n    if reset:\n        assert torch.dot(grad, predicted) < 0
