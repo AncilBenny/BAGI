@@ -1,4 +1,4 @@
-"""Check analytic Adam direction against real Adam on synthetic parameters."""
+""""Check analytic Adam direction against real Adam on synthetic parameters."""
 import pytest
 
 pytest.importorskip("torchrl")
@@ -25,4 +25,6 @@ def test_adam_direction(reset):
         opt = torch.optim.Adam([p], lr=.0003)
     p.grad = grad
     opt.step()
-    assert torch.allclose(predicted, p.detach() - before, atol=1e-12, rtol=1e-8)\n    if reset:\n        assert torch.dot(grad, predicted) < 0
+    assert torch.allclose(predicted, p.detach() - before, atol=1e-12, rtol=1e-8)
+    if reset:
+        assert torch.dot(grad, predicted) < 0
