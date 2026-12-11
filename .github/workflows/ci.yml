@@ -1007,16 +1007,25 @@ jobs:
           import os
           import subprocess
           from pathlib import Path
+          from bagi.ci_provenance import inspect_pr_merge
+
           event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
           pr = event["pull_request"]
           merge = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
-          expected = [pr["base"]["sha"], pr["head"]["sha"]]
-          # Read the checked-out commit object; shallow checkout still contains its parents.
           commit = subprocess.check_output(["git", "cat-file", "-p", "HEAD"], text=True)
           parents = [line.split()[1] for line in commit.split("\n\n", 1)[0].splitlines()
                      if line.startswith("parent ")]
-          if merge != os.environ["GITHUB_SHA"] or parents != expected:
-              raise SystemExit("HOLD: checkout is not the event's exact PR merge")
+          expected = [pr["base"]["sha"], pr["head"]["sha"]]
+          audit = inspect_pr_merge(
+              checkout_sha=merge,
+              github_sha=os.environ["GITHUB_SHA"],
+              parents=parents,
+              base_sha=expected[0],
+              head_sha=expected[1],
+          )
+          print("PR merge provenance observations: " + json.dumps(audit, sort_keys=True))
+          if not audit["valid"]:
+              raise SystemExit("HOLD: PR merge provenance mismatch; see observed predicates above")
           data = {"repository": os.environ["GITHUB_REPOSITORY"], "event": "pull_request",
                   "pr_number": event["number"], "source_sha": expected[1],
                   "base_sha": expected[0], "merge_sha": merge,
