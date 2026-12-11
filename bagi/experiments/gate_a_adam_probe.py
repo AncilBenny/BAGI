@@ -137,7 +137,7 @@ def adam_direction(optimizer, gradients, *, reset=False):
                 step = int(state["step"]) + 1
             m = beta1 * m + (1 - beta1) * g
             v = beta2 * v + (1 - beta2) * g.square()
-            direction = group["lr"] * (m / (1 - beta1 ** step)) / (
+            direction = -group["lr"] * (m / (1 - beta1 ** step)) / (
                 (v / (1 - beta2 ** step)).sqrt() + group["eps"])
             output.append(direction.detach())
     require(index == len(gradients), "Optimizer parameter count mismatch")
