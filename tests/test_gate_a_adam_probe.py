@@ -1,4 +1,4 @@
-""""Check analytic Adam direction against real Adam on synthetic parameters."""
+"""Check analytic Adam direction against real Adam on synthetic parameters."""
 import pytest
 
 pytest.importorskip("torchrl")
