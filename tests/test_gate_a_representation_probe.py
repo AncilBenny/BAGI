@@ -28,3 +28,26 @@ def test_gate_trace():
     assert h.shape == (6, 4)
     assert g.shape == (6, 4, 4)
     assert torch.allclose(h, lstm(x.unsqueeze(0))[0][0], atol=2e-5)
+
+def test_parameter_drift_reports_absolute_and_zero_denominator():
+    import torch
+
+    from bagi.experiments.gate_a_representation_probe import parameter_drift
+
+    result = parameter_drift(
+        {"zero": torch.zeros(2), "weight": torch.tensor([3., 4.])},
+        {"zero": torch.tensor([1., 0.]), "weight": torch.tensor([0., 4.])},
+    )
+    assert result["absolute_l2"] == pytest.approx(10 ** .5)
+    assert result["relative_to_online_l2"] == pytest.approx((10 ** .5) / 5)
+    assert result["tensors"][0]["relative_to_online_l2"] is None
+
+
+def test_parameter_drift_rejects_mismatched_state():
+    import torch
+
+    from bagi.experiments.gate_a_representation_probe import parameter_drift
+
+    with pytest.raises((AssertionError, RuntimeError, ValueError)):
+        parameter_drift({"a": torch.ones(1)}, {"b": torch.ones(1)})
+

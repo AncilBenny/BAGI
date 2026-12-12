@@ -119,6 +119,47 @@ def quantiles(x):
     return [float(v) for v in torch.quantile(x, x.new_tensor([.5, .9, .99]))]
 
 
+def parameter_drift(online, target):
+    """Compare matching online/target state tensors without mutating either mapping."""
+    require(online.keys() == target.keys(), "Online/target state keys differ")
+    records = []
+    online_sq = target_sq = drift_sq = 0.0
+    for name in online:
+        a, b = online[name].detach().double(), target[name].detach().double()
+        require(a.shape == b.shape and torch.isfinite(a).all() and torch.isfinite(b).all(),
+                "Invalid online/target state tensor")
+        delta = float((a - b).norm())
+        a_norm, b_norm = float(a.norm()), float(b.norm())
+        online_sq += a_norm * a_norm
+        target_sq += b_norm * b_norm
+        drift_sq += delta * delta
+        records.append({"name": name, "online_l2": a_norm, "target_l2": b_norm,
+                        "absolute_l2": delta,
+                        "relative_to_online_l2": delta / a_norm if a_norm else None})
+    online_norm, target_norm, drift = online_sq ** .5, target_sq ** .5, drift_sq ** .5
+    return {"online_l2": online_norm, "target_l2": target_norm, "absolute_l2": drift,
+            "relative_to_online_l2": drift / online_norm if online_norm else None,
+            "tensors": records}
+
+
+def optimizer_step_metrics(model):
+    initialized, missing, mismatched = [], [], []
+    for name, parameter in model.policy.named_parameters():
+        state = model.optimizer.state.get(parameter, {})
+        raw = state.get("step")
+        if raw is None:
+            missing.append(name)
+            continue
+        step = int(raw.item()) if torch.is_tensor(raw) else int(raw)
+        record = {"name": name, "step": step, "lifetime_updates": model.updates}
+        initialized.append(record)
+        if step != model.updates:
+            mismatched.append(record)
+    return {"initialized": initialized, "uninitialized": missing,
+            "mismatched": mismatched,
+            "source_derived_expected_soft_update_calls": model.updates}
+
+
 def feature_metrics(h):
     centered = h - h.mean(0)
     spectrum = torch.linalg.svdvals(centered).square()
@@ -161,6 +202,8 @@ def gate_trace(lstm, x):
 @torch.no_grad()
 def domain_metrics(model, episodes, domain):
     hidden, gates, errors, disagreement, margins = [], [], [], [], []
+    final_td = {"terminated": [], "truncated": []}
+    drift = None
     for row in episodes:
         n = int(row["length"])
         obs = row["observations"][:n + 1]
@@ -168,18 +211,33 @@ def domain_metrics(model, episodes, domain):
         hidden.append(h[:-1])
         gates.append(gate[:-1])
         q = model.policy(inputs(obs, LEGAL[domain]))["action_value"][0, :, :LEGAL[domain]]
-        # Check the existing shifted recurrent history against full-history online values.
+        # Check shifted online history against full-history online values.
         shifted = model.policy(inputs(obs[1:], LEGAL[domain], shifted=True, first=obs[0]))
         require(torch.allclose(q[1:], shifted["action_value"][0, :, :LEGAL[domain]],
-                               atol=2e-5, rtol=2e-4), "Shifted history mismatch")
+                               atol=2e-5, rtol=2e-4), "Shifted online history mismatch")
+        online_before = {k: v.detach().clone() for k, v in model.policy.state_dict().items()}
         with model.loss.target_value_network_params.to_module(model.policy):
+            target_state = {k: v.detach().clone() for k, v in model.policy.state_dict().items()}
             target = model.policy(inputs(obs, LEGAL[domain]))["action_value"][0, :, :LEGAL[domain]].clone()
+            shifted_target = model.policy(
+                inputs(obs[1:], LEGAL[domain], shifted=True, first=obs[0])
+            )["action_value"][0, :, :LEGAL[domain]].clone()
+        online_after = model.policy.state_dict()
+        require(all(torch.equal(online_before[k], online_after[k]) for k in online_before),
+                "Target context failed to restore online policy")
+        require(torch.allclose(target[1:], shifted_target, atol=2e-5, rtol=2e-4),
+                "Shifted target history mismatch")
+        drift = parameter_drift(online_before, target_state)
         chosen = q[:-1].gather(1, row["actions"][:n].reshape(-1, 1)).squeeze(1)
         greedy = q[1:].argmax(1, keepdim=True)
         bootstrap = target[1:].gather(1, greedy).squeeze(1)
-        # This explicit one-step residual is a diagnostic, not a replacement for TorchRL loss.
+        # Explicit one-step residual; truncations remain bootstrap-eligible.
         td = row["reward"][:n] + .99 * (~row["terminated"][:n]) * bootstrap - chosen
         errors.append(td.abs())
+        if bool(row["terminated"][n - 1]):
+            final_td["terminated"].append(td[-1].abs().reshape(1))
+        elif bool(row["truncated"][n - 1]):
+            final_td["truncated"].append(td[-1].abs().reshape(1))
         disagreement.append((q[:-1] - target[:-1]).abs().reshape(-1))
         top = q[:-1].topk(2, dim=1).values
         margins.append(top[:, 0] - top[:, 1])
@@ -192,6 +250,11 @@ def domain_metrics(model, episodes, domain):
         result[name + "_saturation"] = float(saturated.float().mean())
     result.update({"transitions": sum(len(h) for h in hidden),
                    "abs_td_quantiles": quantiles(torch.cat(errors)),
+                   "final_transition_td": {
+                       key: {"count": len(values),
+                             "abs_quantiles": quantiles(torch.cat(values)) if values else None}
+                       for key, values in final_td.items()},
+                   "online_target_parameter_drift": drift,
                    "online_target_abs_q_quantiles": quantiles(torch.cat(disagreement)),
                    "greedy_margin_quantiles": quantiles(torch.cat(margins))})
     return result
@@ -246,12 +309,15 @@ def inspect_model(model, old, new):
               for s in model.optimizer.state.values()]
     before = counters(model), model.rng.getstate()
     rngs = [g.get_state().clone() for g in model.generators]
+    replay_before = [rows(buffer) for buffer in model.replay]
     result = {"a": domain_metrics(model, old[:32], 0), "b": domain_metrics(model, new[:64], 1),
-              "optimizer": gradient_metrics(model, old, new)}
+              "optimizer": gradient_metrics(model, old, new),
+              "adam_step_accounting": optimizer_step_metrics(model)}
     require(all(torch.equal(v, snapshot[k]) for k, v in model.loss.state_dict().items())
             and before == (counters(model), model.rng.getstate())
-            and all(torch.equal(g.get_state(), s) for g, s in zip(model.generators, rngs, strict=True)),
-            "Frozen learner changed")
+            and all(torch.equal(g.get_state(), s) for g, s in zip(model.generators, rngs, strict=True))
+            and all(same_replay(replay_before[i], rows(model.replay[i])) for i in range(2)),
+            "Frozen learner or replay changed")
     for state, prior in zip(model.optimizer.state.values(), states, strict=True):
         require(state.keys() == prior.keys() and all(
             torch.equal(v, prior[k]) if torch.is_tensor(v) else v == prior[k]
