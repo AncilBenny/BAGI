@@ -260,6 +260,30 @@ def domain_metrics(model, episodes, domain):
     return result
 
 
+def adam_moment_metrics(state, group, gradient):
+    """Describe stored Adam moments, or mark them unavailable before first use."""
+    keys = ("step", "exp_avg", "exp_avg_sq")
+    if not state:
+        return {"adam_state_initialized": False, "adam_step": None,
+                "sqrt_vhat_quantiles": None, "abs_mhat_quantiles": None,
+                "scaled_gradient_quantiles": None}
+    require(all(key in state for key in keys),
+            "Incomplete Adam state: expected step, exp_avg and exp_avg_sq")
+    raw_step = state["step"]
+    step = int(raw_step.item()) if torch.is_tensor(raw_step) else int(raw_step)
+    require(step > 0 and state["exp_avg"].shape == gradient.shape
+            and state["exp_avg_sq"].shape == gradient.shape
+            and torch.isfinite(state["exp_avg"]).all()
+            and torch.isfinite(state["exp_avg_sq"]).all(),
+            "Invalid initialized Adam state")
+    beta1, beta2 = group["betas"]
+    m = state["exp_avg"] / (1 - beta1 ** step)
+    v = (state["exp_avg_sq"] / (1 - beta2 ** step)).sqrt()
+    return {"adam_state_initialized": True, "adam_step": step,
+            "sqrt_vhat_quantiles": quantiles(v), "abs_mhat_quantiles": quantiles(m.abs()),
+            "scaled_gradient_quantiles": quantiles(gradient.abs() / (v + group["eps"]))}
+
+
 def gradient_metrics(model, old, new):
     named = tuple(model.policy.named_parameters())
     opt = tuple(p for group in model.optimizer.param_groups for p in group["params"])
@@ -283,20 +307,16 @@ def gradient_metrics(model, old, new):
             state = model.optimizer.state[p]
             group, = [group for group in model.optimizer.param_groups
                       if any(param is p for param in group["params"])]
-            beta1, beta2 = group["betas"]
-            step = int(state["step"])
-            m = state["exp_avg"] / (1 - beta1 ** step)
-            v = (state["exp_avg_sq"] / (1 - beta2 ** step)).sqrt()
+            moment_metrics = adam_moment_metrics(state, group, g)
             record["layers"][name] = {
+                **moment_metrics,
                 "weight_norm": float(p.detach().norm()), "a_gradient_norm": float(g_a.norm()),
                 "b_gradient_norm": float(g_b.norm()), "mixed_gradient_norm": float(g.norm()),
                 "adam_norm": float(d.norm()), "update_gradient_ratio": float(d.norm()) /
                 max(float(g.norm()), 1e-12),
                 "a_adam_cosine": cosine(g_a.flatten(), d),
                 "b_adam_cosine": cosine(g_b.flatten(), d),
-                "b_near_zero_gradient_fraction": float((g_b.abs() <= 1e-8).float().mean()),
-                "sqrt_vhat_quantiles": quantiles(v), "abs_mhat_quantiles": quantiles(m.abs()),
-                "scaled_gradient_quantiles": quantiles(g.abs() / (v + group["eps"]))}
+                "b_near_zero_gradient_fraction": float((g_b.abs() <= 1e-8).float().mean())}
         output.append(record)
     return {"pairs": BATCHES, "mean_adam_norm": mean(r["adam_norm"] for r in output),
             "a_conflict_fraction": mean(r["adam_a_cosine"] > 0 for r in output),
