@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main, "setup/**", "agent/**"]
+    branches: [main, "setup/**", "agent/**", "research/gate-a-*"]
   pull_request:
-    branches: [main]
+    branches: [main, "setup/**"]
 
 permissions:
   contents: read
