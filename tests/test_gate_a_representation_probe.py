@@ -51,3 +51,29 @@ def test_parameter_drift_rejects_mismatched_state():
     with pytest.raises((AssertionError, RuntimeError, ValueError)):
         parameter_drift({"a": torch.ones(1)}, {"b": torch.ones(1)})
 
+
+
+def test_adam_moment_metrics_marks_uninitialized_state_unavailable():
+    import torch
+
+    from bagi.experiments.gate_a_representation_probe import adam_moment_metrics
+
+    metrics = adam_moment_metrics({}, {"betas": (0.9, 0.999), "eps": 1e-8},
+                                  torch.ones(3))
+    assert metrics == {
+        "adam_state_initialized": False,
+        "adam_step": None,
+        "sqrt_vhat_quantiles": None,
+        "abs_mhat_quantiles": None,
+        "scaled_gradient_quantiles": None,
+    }
+
+
+def test_adam_moment_metrics_rejects_partial_state():
+    import torch
+
+    from bagi.experiments.gate_a_representation_probe import adam_moment_metrics
+
+    with pytest.raises(AssertionError, match="Incomplete Adam state"):
+        adam_moment_metrics({"step": 1}, {"betas": (0.9, 0.999), "eps": 1e-8},
+                            torch.ones(3))
