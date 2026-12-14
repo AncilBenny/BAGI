@@ -77,3 +77,16 @@ def test_adam_moment_metrics_rejects_partial_state():
     with pytest.raises(AssertionError, match="Incomplete Adam state"):
         adam_moment_metrics({"step": 1}, {"betas": (0.9, 0.999), "eps": 1e-8},
                             torch.ones(3))
+
+
+def test_optimizer_state_readonly_does_not_insert_uninitialized_parameter():
+    from collections import defaultdict
+
+    from bagi.experiments.gate_a_representation_probe import optimizer_state_readonly
+
+    class Model:
+        optimizer = type("Optimizer", (), {"state": defaultdict(dict)})()
+
+    parameter = object()
+    assert optimizer_state_readonly(Model(), parameter) == {}
+    assert parameter not in Model.optimizer.state
