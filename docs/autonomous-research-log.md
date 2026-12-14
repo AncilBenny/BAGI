@@ -196,3 +196,9 @@
 
 - Candidate source branch `research/gate-a-target-history-diagnostic`, initial repair commit `b204f71d3322e9b6abca83b50820438f49badb01`, test commit `e9cf6013c06b96a62072845bbb7824db779e8285`. The per-layer moment diagnostic now marks a genuinely empty Adam state as uninitialized and emits null for unavailable stored-moment statistics; it never fabricates zero moments. A partially populated state fails with an explicit `Incomplete Adam state` assertion. Raw gradient and hypothetical first-step direction diagnostics remain separate from stored optimizer history.
 - Added synthetic tests for empty and partial Adam states. Exact-source Ruff/pytest and independent review have not yet run; the PR #8 base workflow still needs the separately reviewed CI-trigger repair. No archive, checkpoint, replay, training, evaluation, optimizer/target state, or held-out data was touched. No scientific result is claimed.
+
+
+## 2026-12-14 — Gate A frozen-probe defaultdict read-only repair
+
+- Static audit found `gradient_metrics()` indexed `optimizer.state[p]`, inserting an empty defaultdict entry for an uninitialized parameter. Replaced it with a small `.get(parameter, {})` accessor and added a synthetic regression test asserting the optimizer mapping remains unchanged. Existing explicit uninitialized/null moment reporting is preserved; no moments are synthesized.
+- This is an isolated engineering repair on `research/gate-a-target-history-diagnostic`, not a scientific result. The registered frozen archive diagnostic remains blocked pending reviewed PR #9 integration, resulting trigger availability, exact-head push/PR CI and independent PR #8 review. No archive/checkpoint/replay, training, evaluation, optimizer/target update or held-out data was accessed.
