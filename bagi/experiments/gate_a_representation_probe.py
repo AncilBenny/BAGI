@@ -260,6 +260,11 @@ def domain_metrics(model, episodes, domain):
     return result
 
 
+def optimizer_state_readonly(model, parameter):
+    """Read Adam state without defaultdict insertion for an unseen parameter."""
+    return model.optimizer.state.get(parameter, {})
+
+
 def adam_moment_metrics(state, group, gradient):
     """Describe stored Adam moments, or mark them unavailable before first use."""
     keys = ("step", "exp_avg", "exp_avg_sq")
@@ -304,7 +309,7 @@ def gradient_metrics(model, old, new):
         for (name, p), g_a, g_b, g in zip(named, ga, gb, mixed, strict=True):
             d = direction[cursor:cursor + p.numel()]
             cursor += p.numel()
-            state = model.optimizer.state[p]
+            state = optimizer_state_readonly(model, p)
             group, = [group for group in model.optimizer.param_groups
                       if any(param is p for param in group["params"])]
             moment_metrics = adam_moment_metrics(state, group, g)
