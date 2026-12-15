@@ -89,4 +89,3 @@ def test_optimizer_state_readonly_does_not_insert_uninitialized_parameter():
     parameter = object()
     assert optimizer_state_readonly(Model(), parameter) == {}
     assert parameter not in Model.optimizer.state
-}
