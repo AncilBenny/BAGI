@@ -123,8 +123,11 @@ jobs:
         id: evaluated
         uses: actions/cache/restore@v4
         with:
-          path: .bagi-evaluated
-          key: bagi-evaluated-${{ steps.revision.outputs.sha }}-${{ env.BAGI_RESEARCH_STUDY }}
+          path: |
+            .bagi-evaluated
+            artifacts/research-loop
+            runs/m1_goal_learning
+          key: bagi-evaluated-v2-${{ steps.revision.outputs.sha }}-${{ env.BAGI_RESEARCH_STUDY }}
 
       - name: Note cached evaluation
         if: steps.evaluated.outputs.cache-hit == 'true'
@@ -183,7 +186,7 @@ jobs:
         run: python -m bagi.experiments.imagination_gap --config configs/imagination_gap.yaml
 
       - name: Capture research metadata
-        if: always() && steps.evaluated.outputs.cache-hit != 'true'
+        if: always()
         run: |
           mkdir -p artifacts/research-loop
           git rev-parse HEAD > artifacts/research-loop/research_branch_commit.txt
@@ -202,7 +205,7 @@ jobs:
           done
 
       - name: Upload research results
-        if: always() && steps.evaluated.outputs.cache-hit != 'true'
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: bagi-research-${{ github.run_number }}
@@ -231,5 +234,8 @@ jobs:
       - uses: actions/cache/save@v4
         if: steps.evaluated.outputs.cache-hit != 'true'
         with:
-          path: .bagi-evaluated
-          key: bagi-evaluated-${{ steps.revision.outputs.sha }}-${{ env.BAGI_RESEARCH_STUDY }}
+          path: |
+            .bagi-evaluated
+            artifacts/research-loop
+            runs/m1_goal_learning
+          key: bagi-evaluated-v2-${{ steps.revision.outputs.sha }}-${{ env.BAGI_RESEARCH_STUDY }}
