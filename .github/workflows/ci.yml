@@ -26,6 +26,13 @@ jobs:
       - name: Install pinned maintained RL controls
         if: github.event_name == 'push' && github.ref == 'refs/heads/setup/cumulative-transfer-a' && (contains(github.event.head_commit.message, '[gate-a-competence]') || contains(github.event.head_commit.message, '[gate-a-navigation]') || contains(github.event.head_commit.message, '[gate-a-policy-audit]') || contains(github.event.head_commit.message, '[gate-a-observation-probe]') || contains(github.event.head_commit.message, '[gate-a-categorical]') || contains(github.event.head_commit.message, '[gate-a-shared-interface]') || contains(github.event.head_commit.message, '[gate-a-sequential-pilot]') || contains(github.event.head_commit.message, '[gate-a-plasticity]') || contains(github.event.head_commit.message, '[gate-a-critic]') || contains(github.event.head_commit.message, '[gate-a-actor-probe]') || contains(github.event.head_commit.message, '[gate-a-rehearsal]') || contains(github.event.head_commit.message, '[gate-a-active-contract]') || contains(github.event.head_commit.message, '[gate-a-active-study]'))
         run: pip install -e '.[rl]'
+      - name: Install pinned maintained RL controls for isolated SharedPPO contract audit
+        if: github.event_name == 'push' && github.ref == 'refs/heads/setup/shared-ppo-baseline-contract'
+        run: pip install -e '.[rl]'
+      - name: Require SharedPPO checkpoint and task-switch contract tests
+        if: github.event_name == 'push' && github.ref == 'refs/heads/setup/shared-ppo-baseline-contract'
+        run: pytest -q tests/test_gate_a_shared_interface.py
+
       - name: Install pinned recurrent replay compatibility controls
         if: (github.event_name == 'push' && github.ref == 'refs/heads/setup/cumulative-transfer-a' && (contains(github.event.head_commit.message, '[gate-a-replay-contract]') || contains(github.event.head_commit.message, '[gate-a-feature-outcome-probe]') || contains(github.event.head_commit.message, '[gate-a-frozen-td]'))) || (github.event_name == 'push' && github.ref == 'refs/heads/setup/feature-outcome-probe' && contains(github.event.head_commit.message, '[gate-a-feature-outcome-probe]'))
         run: |
