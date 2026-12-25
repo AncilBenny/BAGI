@@ -31,7 +31,7 @@ jobs:
         run: |
           # The base dependency is intentionally open-ended; restore the exact
           # Torch version recorded by the frozen Gate A archives before checking
-          # the pinned recurrent stack. Do not let the default resolver drift it.
+          # the pinned recurrent stack. Do not let the default resolver drift it. [gate-a-recurrent-contract]
           pip install 'torch==2.15.0'
           pip install -e '.[recurrent-replay]'
           # Gate A frozen archives were recorded with MiniGrid 3.2.0; the base extra otherwise floats to 3.3.x.
