@@ -16,6 +16,9 @@ import torch
 from torch.nn import functional as F
 
 from bagi.agents.torchrl_recurrent import LEGAL, FailureWeightedDQN, inputs
+from bagi.experiments.cumulative_transfer import TASKS
+from bagi.experiments.gate_a_competence import NativePPOEnv
+from bagi.experiments.gate_a_shared_interface import SharedActuators
 from bagi.experiments.gate_a_adam_probe import adam_direction, clipped, cosine, flatten, gradients
 from bagi.experiments.gate_a_adaptive_retention import STREAM_OFFSET
 from bagi.experiments.gate_a_cartpole_acquisition import VERSIONS
@@ -328,13 +331,75 @@ def gradient_metrics(model, old, new):
             "b_conflict_fraction": mean(r["adam_b_cosine"] > 0 for r in output), "records": output}
 
 
-def physical_outcome_map(traces):
-    """Map archived CartPole replay action hashes to verified physical outcomes."""
-    outcomes = {}
-    trace_rows = duplicates = 0
+def observation_sha256(observations):
+    """Hash the exact float32 public observation history used by recurrent replay."""
+    values = torch.as_tensor(observations, dtype=torch.float32).detach().cpu().contiguous()
+    require(values.ndim == 2 and values.shape[0] >= 2 and torch.isfinite(values).all(),
+            "Invalid CartPole observation history")
+    return hashlib.sha256(values.numpy().tobytes()).hexdigest()
+
+
+def replay_trace_observation_hashes(traces):
+    """Re-execute archived public actions to bind each trace to its full observation history."""
+    hashes = {}
+    replay_actions = 0
     for row in traces:
         if row.get("domain") != "CartPole-v1":
             continue
+        seed = int(row["seed"])
+        require(seed not in hashes, "Duplicate CartPole reset seed in one exposure trace")
+        actions = row["executed_actions"]
+        require(len(actions) == row["actions"] and actions and set(actions) <= {0, 1}
+                and hashlib.sha256(bytes(actions)).hexdigest() == row["action_sha256"],
+                "Invalid public CartPole trace")
+        env = SharedActuators(NativePPOEnv(TASKS[1], seed))
+        try:
+            observation, _ = env.reset()
+            history = [observation]
+            rewards, terms, truncs = [], [], []
+            for index, action in enumerate(actions):
+                observation, reward, terminated, truncated, _ = env.step([0, int(action)])
+                history.append(observation)
+                rewards.append(float(reward))
+                terms.append(bool(terminated))
+                truncs.append(bool(truncated))
+                require(not (terminated or truncated) or index == len(actions) - 1,
+                        "Archived action trace continues after native episode end")
+            native = env.env.rows[-1] if env.env.rows else None
+            require(native is not None and native["seed"] == seed
+                    and native["executed_actions"] == actions
+                    and native["action_sha256"] == row["action_sha256"]
+                    and native["physical_success"] == bool(row["physical_success"])
+                    and native["native_end"] == bool(row["native_end"])
+                    and terms[-1] == bool(row["terminated"])
+                    and truncs[-1] == bool(row["truncated"])
+                    and all(not flag for flag in terms[:-1])
+                    and all(not flag for flag in truncs[:-1])
+                    and abs(sum(rewards) - float(row["reward"])) <= 1e-5,
+                    "Replayed public trace disagrees with recorded physical outcome")
+            hashes[seed] = observation_sha256(history)
+            replay_actions += len(actions)
+        finally:
+            env.close()
+    require(bool(hashes), "No CartPole outcome traces")
+    return hashes, {
+        "cartpole_trace_replay_episodes": len(hashes),
+        "cartpole_trace_replay_actions": replay_actions,
+    }
+
+
+def physical_outcome_map(traces, observation_by_seed):
+    """Map trace outcomes by full observation history, never by action sequence alone."""
+    outcomes = {}
+    action_hashes = set()
+    trace_rows = duplicate_actions = duplicate_histories = 0
+    for row in traces:
+        if row.get("domain") != "CartPole-v1":
+            continue
+        seed = int(row["seed"])
+        identity = observation_by_seed.get(seed)
+        require(identity is not None and len(identity) == 64,
+                "Missing full-history identity for CartPole trace")
         actions = row["executed_actions"]
         require(len(actions) == row["actions"] and set(actions) <= {0, 1}
                 and hashlib.sha256(bytes(actions)).hexdigest() == row["action_sha256"],
@@ -345,21 +410,26 @@ def physical_outcome_map(traces):
             "truncated": bool(row["truncated"]),
             "actions": int(row["actions"]),
             "reward": float(row["reward"]),
+            "action_sha256": row["action_sha256"],
         }
-        prior = outcomes.get(row["action_sha256"])
+        prior = outcomes.get(identity)
         require(prior is None or prior == value,
-                "Conflicting physical outcomes for duplicate action hash")
+                "Conflicting physical outcomes for identical observation history")
         if prior is not None:
-            duplicates += 1
-        outcomes[row["action_sha256"]] = value
+            duplicate_histories += 1
+        outcomes[identity] = value
+        if row["action_sha256"] in action_hashes:
+            duplicate_actions += 1
+        action_hashes.add(row["action_sha256"])
         trace_rows += 1
     require(bool(outcomes), "No CartPole outcome traces")
     return outcomes, {
         "cartpole_trace_rows": trace_rows,
-        "unique_action_hashes": len(outcomes),
-        "duplicate_action_hashes": duplicates,
+        "unique_observation_histories": len(outcomes),
+        "duplicate_observation_histories": duplicate_histories,
+        "unique_action_hashes": len(action_hashes),
+        "duplicate_action_hashes": duplicate_actions,
     }
-
 
 def terminal_group_summary(records):
     """Summarize final replay rows by physical outcome, action and boundary flags."""
@@ -397,7 +467,7 @@ def terminal_group_summary(records):
 
 
 @torch.no_grad()
-def terminal_q_calibration(model, episodes, outcome_by_hash):
+def terminal_q_calibration(model, episodes, outcome_by_observation):
     """Read the same midpoint B replay on each model; no sampler or RNG is advanced."""
     records = []
     transitions = 0
@@ -405,8 +475,10 @@ def terminal_q_calibration(model, episodes, outcome_by_hash):
         n = int(row["length"])
         actions = [int(value) for value in row["actions"][:n].tolist()]
         action_hash = hashlib.sha256(bytes(actions)).hexdigest()
-        outcome = outcome_by_hash.get(action_hash)
-        require(outcome is not None, "Replay episode has no matching public trace")
+        identity = observation_sha256(row["observations"][:n + 1])
+        outcome = outcome_by_observation.get(identity)
+        require(outcome is not None and outcome["action_sha256"] == action_hash,
+                "Replay episode has no exact public observation-history match")
         terminated = bool(row["terminated"][n - 1])
         truncated = bool(row["truncated"][n - 1])
         reward_total = float(row["reward"][:n].sum())
@@ -450,7 +522,7 @@ def terminal_q_calibration(model, episodes, outcome_by_hash):
     }
 
 
-def inspect_model(model, old, new, outcome_by_hash):
+def inspect_model(model, old, new, outcome_by_observation):
     snapshot = {k: v.clone() for k, v in model.loss.state_dict().items()}
     states = [{k: v.clone() if torch.is_tensor(v) else v for k, v in s.items()}
               for s in model.optimizer.state.values()]
@@ -460,7 +532,7 @@ def inspect_model(model, old, new, outcome_by_hash):
     result = {"a": domain_metrics(model, old[:32], 0), "b": domain_metrics(model, new[:64], 1),
               "optimizer": gradient_metrics(model, old, new),
               "adam_step_accounting": optimizer_step_metrics(model),
-              "terminal_q": terminal_q_calibration(model, new, outcome_by_hash)}
+              "terminal_q": terminal_q_calibration(model, new, outcome_by_observation)}
     require(all(torch.equal(v, snapshot[k]) for k, v in model.loss.state_dict().items())
             and before == (counters(model), model.rng.getstate())
             and all(torch.equal(g.get_state(), s) for g, s in zip(model.generators, rngs, strict=True))
@@ -510,15 +582,18 @@ def run(initial_archive, mid_archive, fresh_archive, output):
                 shutil.copytree(path, copy)
                 models.append(cls.load(copy / "learner"))
             old, new = rows(models[0].replay[0]), rows(models[1].replay[1])
-            outcome_by_hash, trace_audit = physical_outcome_map(
-                read_rows(mid / "prefix" / f"exposure-{seed}.jsonl"))
+            traces = read_rows(mid / "prefix" / f"exposure-{seed}.jsonl")
+            observation_by_seed, replay_audit = replay_trace_observation_hashes(traces)
+            outcome_by_observation, trace_audit = physical_outcome_map(
+                traces, observation_by_seed)
+            trace_audit.update(replay_audit)
             trace_audits[str(seed)] = trace_audit
             require(len(old) == len(new) == 256 and not len(models[-1].replay[0])
                     and all(same_replay(old, rows(m.replay[0])) for m in models[1:-1]),
                     "Retained replay mismatch")
             for stage, model in zip(STAGES, models, strict=True):
                 record = {"seed": seed, "stage": stage,
-                           **inspect_model(model, old, new, outcome_by_hash)}
+                           **inspect_model(model, old, new, outcome_by_observation)}
                 results.append(record)
                 print(json.dumps({**{k: v for k, v in record.items() if k != "optimizer"},
                                   "optimizer": {k: v for k, v in record["optimizer"].items()

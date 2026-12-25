@@ -91,38 +91,62 @@ def test_optimizer_state_readonly_does_not_insert_uninitialized_parameter():
     assert parameter not in Model.optimizer.state
 
 
-def test_physical_outcome_map_deduplicates_identical_traces():
+def test_physical_outcome_map_uses_full_history_for_duplicate_action_sequences():
+    import hashlib
+
+    from bagi.experiments.gate_a_representation_probe import physical_outcome_map
+
+    actions = [0, 1, 0]
+    common = {
+        "domain": "CartPole-v1", "executed_actions": actions, "actions": len(actions),
+        "action_sha256": hashlib.sha256(bytes(actions)).hexdigest(),
+        "terminated": False, "truncated": True, "reward": 3.0,
+    }
+    success = dict(common, seed=11, physical_success=True)
+    failure = dict(common, seed=12, physical_success=False)
+    mapping, audit = physical_outcome_map(
+        [success, failure], {11: "a" * 64, 12: "b" * 64},
+    )
+    assert mapping["a" * 64]["physical_success"] is True
+    assert mapping["b" * 64]["physical_success"] is False
+    assert audit == {
+        "cartpole_trace_rows": 2, "unique_observation_histories": 2,
+        "duplicate_observation_histories": 0, "unique_action_hashes": 1,
+        "duplicate_action_hashes": 1,
+    }
+
+
+def test_physical_outcome_map_deduplicates_identical_observation_histories():
     import hashlib
 
     from bagi.experiments.gate_a_representation_probe import physical_outcome_map
 
     actions = [0, 1, 0]
     row = {
-        "domain": "CartPole-v1", "executed_actions": actions, "actions": len(actions),
-        "action_sha256": hashlib.sha256(bytes(actions)).hexdigest(),
+        "domain": "CartPole-v1", "seed": 11, "executed_actions": actions,
+        "actions": len(actions), "action_sha256": hashlib.sha256(bytes(actions)).hexdigest(),
         "physical_success": True, "terminated": False, "truncated": True, "reward": 3.0,
     }
-    mapping, audit = physical_outcome_map([row, dict(row)])
-    assert mapping[row["action_sha256"]]["physical_success"] is True
-    assert audit == {"cartpole_trace_rows": 2, "unique_action_hashes": 1,
-                     "duplicate_action_hashes": 1}
+    mapping, audit = physical_outcome_map([row, dict(row)], {11: "a" * 64})
+    assert mapping["a" * 64]["physical_success"] is True
+    assert audit["duplicate_observation_histories"] == 1
+    assert audit["duplicate_action_hashes"] == 1
 
 
-def test_physical_outcome_map_rejects_conflicting_duplicate_outcomes():
+def test_physical_outcome_map_rejects_conflicting_same_history():
     import hashlib
 
     from bagi.experiments.gate_a_representation_probe import physical_outcome_map
 
     actions = [1, 0, 1]
     row = {
-        "domain": "CartPole-v1", "executed_actions": actions, "actions": len(actions),
-        "action_sha256": hashlib.sha256(bytes(actions)).hexdigest(),
+        "domain": "CartPole-v1", "seed": 11, "executed_actions": actions,
+        "actions": len(actions), "action_sha256": hashlib.sha256(bytes(actions)).hexdigest(),
         "physical_success": True, "terminated": False, "truncated": True, "reward": 3.0,
     }
     conflicting = dict(row, physical_success=False)
     with pytest.raises((AssertionError, RuntimeError, ValueError)):
-        physical_outcome_map([row, conflicting])
-
+        physical_outcome_map([row, conflicting], {11: "c" * 64})
 
 def test_terminal_group_summary_separates_action_and_physical_outcome():
     from bagi.experiments.gate_a_representation_probe import terminal_group_summary
