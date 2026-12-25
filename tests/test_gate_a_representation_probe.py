@@ -89,3 +89,58 @@ def test_optimizer_state_readonly_does_not_insert_uninitialized_parameter():
     parameter = object()
     assert optimizer_state_readonly(Model(), parameter) == {}
     assert parameter not in Model.optimizer.state
+
+
+def test_physical_outcome_map_deduplicates_identical_traces():
+    import hashlib
+
+    from bagi.experiments.gate_a_representation_probe import physical_outcome_map
+
+    actions = [0, 1, 0]
+    row = {
+        "domain": "CartPole-v1", "executed_actions": actions, "actions": len(actions),
+        "action_sha256": hashlib.sha256(bytes(actions)).hexdigest(),
+        "physical_success": True, "terminated": False, "truncated": True, "reward": 3.0,
+    }
+    mapping, audit = physical_outcome_map([row, dict(row)])
+    assert mapping[row["action_sha256"]]["physical_success"] is True
+    assert audit == {"cartpole_trace_rows": 2, "unique_action_hashes": 1,
+                     "duplicate_action_hashes": 1}
+
+
+def test_physical_outcome_map_rejects_conflicting_duplicate_outcomes():
+    import hashlib
+
+    from bagi.experiments.gate_a_representation_probe import physical_outcome_map
+
+    actions = [1, 0, 1]
+    row = {
+        "domain": "CartPole-v1", "executed_actions": actions, "actions": len(actions),
+        "action_sha256": hashlib.sha256(bytes(actions)).hexdigest(),
+        "physical_success": True, "terminated": False, "truncated": True, "reward": 3.0,
+    }
+    conflicting = dict(row, physical_success=False)
+    with pytest.raises((AssertionError, RuntimeError, ValueError)):
+        physical_outcome_map([row, conflicting])
+
+
+def test_terminal_group_summary_separates_action_and_physical_outcome():
+    from bagi.experiments.gate_a_representation_probe import terminal_group_summary
+
+    rows = [
+        {"physical_success": True, "final_action": 0, "terminated": False, "truncated": True,
+         "online_q_chosen": 2., "target_q_chosen": 3., "online_next_max": 4.,
+         "target_next_selected": 5., "td_target": 6., "abs_td": 4.},
+        {"physical_success": True, "final_action": 0, "terminated": False, "truncated": True,
+         "online_q_chosen": 4., "target_q_chosen": 5., "online_next_max": 6.,
+         "target_next_selected": 7., "td_target": 8., "abs_td": 4.},
+        {"physical_success": False, "final_action": 1, "terminated": True, "truncated": False,
+         "online_q_chosen": 9., "target_q_chosen": 10., "online_next_max": 11.,
+         "target_next_selected": 12., "td_target": 1., "abs_td": 8.},
+    ]
+    groups = terminal_group_summary(rows)
+    assert len(groups) == 2
+    success = next(row for row in groups if row["physical_success"])
+    assert success["count"] == 2
+    assert success["online_q_chosen_median"] == pytest.approx(3.)
+    assert success["abs_td_p90"] == pytest.approx(4.)

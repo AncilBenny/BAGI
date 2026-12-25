@@ -202,3 +202,32 @@
 
 - Static audit found `gradient_metrics()` indexed `optimizer.state[p]`, inserting an empty defaultdict entry for an uninitialized parameter. Replaced it with a small `.get(parameter, {})` accessor and added a synthetic regression test asserting the optimizer mapping remains unchanged. Existing explicit uninitialized/null moment reporting is preserved; no moments are synthesized.
 - This is an isolated engineering repair on `research/gate-a-target-history-diagnostic`, not a scientific result. The registered frozen archive diagnostic remains blocked pending reviewed PR #9 integration, resulting trigger availability, exact-head push/PR CI and independent PR #8 review. No archive/checkpoint/replay, training, evaluation, optimizer/target update or held-out data was accessed.
+
+
+## 2026-12-25 — register frozen terminal-Q calibration by physical outcome and action
+
+- Extend the already registered read-only representation probe on
+  research/gate-a-target-history-diagnostic; use the exact shared-midpoint
+  input from run [46279601504](https://github.com/AncilBenny/BAGI/actions/runs/46279601504),
+  artifact 15318034354, SHA256
+  1de37599077017e04cfe5a4596b24b7e38ffddc420937afaed25f92bf39c4a58,
+  embedded archive source 7fe658bb6a8354c7b0f815c23fdea4b8fd5a22b3.
+- For each seed, match the 256 retained midpoint CartPole replay episodes to
+  original public-action traces using the action SHA-256. Reject missing or
+  conflicting outcome labels. Evaluate A-pre, midpoint, unchanged,
+  moment-reset, 5x-LR and historical fresh4B models on this identical replay
+  population; stratify by physical success, final legal action, termination
+  and truncation. Report online chosen-action Q, target chosen-action Q,
+  online next-state maximum, target value selected by the online greedy action,
+  the resulting one-step TD target and absolute residual separately.
+- This is a retrospective replay-state diagnostic, not a physical evaluation,
+  training run, causal confirmation or transfer claim. Historical fresh4B
+  remains context only. Expected new native actions, optimizer updates,
+  replay presentations and evaluation actions are all zero; report diagnostic
+  replay episodes/transitions separately. No held-out group is read and no
+  optimizer, policy, target, replay or RNG state may change.
+- The target bootstrap contribution is zero only for terminated; time-limit
+  truncation retains bootstrap. The target Q on the final executed action is
+  descriptive and is not itself the Double-DQN target. Preserve the
+  quarter-ratio/Q anchor and do not select an optimizer intervention from
+  these retrospective values.

@@ -328,7 +328,129 @@ def gradient_metrics(model, old, new):
             "b_conflict_fraction": mean(r["adam_b_cosine"] > 0 for r in output), "records": output}
 
 
-def inspect_model(model, old, new):
+def physical_outcome_map(traces):
+    """Map archived CartPole replay action hashes to verified physical outcomes."""
+    outcomes = {}
+    trace_rows = duplicates = 0
+    for row in traces:
+        if row.get("domain") != "CartPole-v1":
+            continue
+        actions = row["executed_actions"]
+        require(len(actions) == row["actions"] and set(actions) <= {0, 1}
+                and hashlib.sha256(bytes(actions)).hexdigest() == row["action_sha256"],
+                "Invalid public CartPole trace")
+        value = {
+            "physical_success": bool(row["physical_success"]),
+            "terminated": bool(row["terminated"]),
+            "truncated": bool(row["truncated"]),
+            "actions": int(row["actions"]),
+            "reward": float(row["reward"]),
+        }
+        prior = outcomes.get(row["action_sha256"])
+        require(prior is None or prior == value,
+                "Conflicting physical outcomes for duplicate action hash")
+        if prior is not None:
+            duplicates += 1
+        outcomes[row["action_sha256"]] = value
+        trace_rows += 1
+    require(bool(outcomes), "No CartPole outcome traces")
+    return outcomes, {
+        "cartpole_trace_rows": trace_rows,
+        "unique_action_hashes": len(outcomes),
+        "duplicate_action_hashes": duplicates,
+    }
+
+
+def terminal_group_summary(records):
+    """Summarize final replay rows by physical outcome, action and boundary flags."""
+    grouped = {}
+    for row in records:
+        key = (row["physical_success"], row["final_action"],
+               row["terminated"], row["truncated"])
+        grouped.setdefault(key, []).append(row)
+
+    def q(values, probability):
+        values = sorted(float(value) for value in values)
+        position = (len(values) - 1) * probability
+        lower = int(position)
+        upper = min(lower + 1, len(values) - 1)
+        fraction = position - lower
+        return values[lower] * (1 - fraction) + values[upper] * fraction
+
+    result = []
+    for (success, action, terminated, truncated), rows_in_group in sorted(grouped.items()):
+        item = {
+            "physical_success": success,
+            "final_action": action,
+            "terminated": terminated,
+            "truncated": truncated,
+            "count": len(rows_in_group),
+        }
+        for name in ("online_q_chosen", "target_q_chosen", "online_next_max",
+                     "target_next_selected", "td_target", "abs_td"):
+            values = [row[name] for row in rows_in_group]
+            item[name + "_median"] = q(values, .5)
+            if name in ("online_q_chosen", "target_q_chosen", "target_next_selected", "abs_td"):
+                item[name + "_p90"] = q(values, .9)
+        result.append(item)
+    return result
+
+
+@torch.no_grad()
+def terminal_q_calibration(model, episodes, outcome_by_hash):
+    """Read the same midpoint B replay on each model; no sampler or RNG is advanced."""
+    records = []
+    transitions = 0
+    for row in episodes:
+        n = int(row["length"])
+        actions = [int(value) for value in row["actions"][:n].tolist()]
+        action_hash = hashlib.sha256(bytes(actions)).hexdigest()
+        outcome = outcome_by_hash.get(action_hash)
+        require(outcome is not None, "Replay episode has no matching public trace")
+        terminated = bool(row["terminated"][n - 1])
+        truncated = bool(row["truncated"][n - 1])
+        reward_total = float(row["reward"][:n].sum())
+        require(outcome["actions"] == n and outcome["terminated"] == terminated
+                and outcome["truncated"] == truncated
+                and abs(outcome["reward"] - reward_total) <= 1e-5,
+                "Replay/public outcome mismatch")
+        obs = row["observations"][:n + 1]
+        online = model.policy(inputs(obs, LEGAL[1]))["action_value"][0, :, :LEGAL[1]]
+        with model.loss.target_value_network_params.to_module(model.policy):
+            target = model.policy(inputs(obs, LEGAL[1]))["action_value"][0, :, :LEGAL[1]].clone()
+        final_action = actions[-1]
+        next_action = int(online[n].argmax())
+        online_q = float(online[n - 1, final_action])
+        target_q = float(target[n - 1, final_action])
+        online_next_max = float(online[n].max())
+        target_next = float(target[n, next_action])
+        bootstrap = 0.0 if terminated else .99 * target_next
+        reward = float(row["reward"][n - 1])
+        td_target = reward + bootstrap
+        records.append({
+            "physical_success": outcome["physical_success"],
+            "final_action": final_action,
+            "terminated": terminated,
+            "truncated": truncated,
+            "length": n,
+            "online_q_chosen": online_q,
+            "target_q_chosen": target_q,
+            "online_next_max": online_next_max,
+            "target_next_selected": target_next,
+            "bootstrap_contribution": bootstrap,
+            "td_target": td_target,
+            "abs_td": abs(td_target - online_q),
+        })
+        transitions += n
+    require(len(records) == 256, "Unexpected shared midpoint replay population")
+    return {
+        "episodes": len(records),
+        "transitions": transitions,
+        "groups": terminal_group_summary(records),
+    }
+
+
+def inspect_model(model, old, new, outcome_by_hash):
     snapshot = {k: v.clone() for k, v in model.loss.state_dict().items()}
     states = [{k: v.clone() if torch.is_tensor(v) else v for k, v in s.items()}
               for s in model.optimizer.state.values()]
@@ -337,7 +459,8 @@ def inspect_model(model, old, new):
     replay_before = [rows(buffer) for buffer in model.replay]
     result = {"a": domain_metrics(model, old[:32], 0), "b": domain_metrics(model, new[:64], 1),
               "optimizer": gradient_metrics(model, old, new),
-              "adam_step_accounting": optimizer_step_metrics(model)}
+              "adam_step_accounting": optimizer_step_metrics(model),
+              "terminal_q": terminal_q_calibration(model, new, outcome_by_hash)}
     require(all(torch.equal(v, snapshot[k]) for k, v in model.loss.state_dict().items())
             and before == (counters(model), model.rng.getstate())
             and all(torch.equal(g.get_state(), s) for g, s in zip(model.generators, rngs, strict=True))
@@ -372,6 +495,7 @@ def run(initial_archive, mid_archive, fresh_archive, output):
         mid_audit = audit_mid(mid, versions)
         _, fresh_audit = audit_prior(fresh, versions)
         original = [digests(p) for p in (initial, mid, fresh)]
+        trace_audits = {}
         for seed in SEEDS:
             paths = (initial / "navigation" / f"final-0-{seed}-{ARM}",
                      mid / f"midpoint-{seed}", mid / "unchanged" / f"final-{seed}-carry",
@@ -386,21 +510,30 @@ def run(initial_archive, mid_archive, fresh_archive, output):
                 shutil.copytree(path, copy)
                 models.append(cls.load(copy / "learner"))
             old, new = rows(models[0].replay[0]), rows(models[1].replay[1])
+            outcome_by_hash, trace_audit = physical_outcome_map(
+                read_rows(mid / "prefix" / f"exposure-{seed}.jsonl"))
+            trace_audits[str(seed)] = trace_audit
             require(len(old) == len(new) == 256 and not len(models[-1].replay[0])
                     and all(same_replay(old, rows(m.replay[0])) for m in models[1:-1]),
                     "Retained replay mismatch")
             for stage, model in zip(STAGES, models, strict=True):
-                record = {"seed": seed, "stage": stage, **inspect_model(model, old, new)}
+                record = {"seed": seed, "stage": stage,
+                           **inspect_model(model, old, new, outcome_by_hash)}
                 results.append(record)
                 print(json.dumps({**{k: v for k, v in record.items() if k != "optimizer"},
                                   "optimizer": {k: v for k, v in record["optimizer"].items()
                                                 if k != "records"}}), flush=True)
         require(original == [digests(p) for p in (initial, mid, fresh)], "Frozen archives changed")
     summary = {"source": source, "versions": versions, "scientific_pass": False,
-               "kind": "gate_a_representation_probe", "initial_audit": initial_audit,
-               "midpoint_audit": mid_audit, "fresh4b_audit": fresh_audit,
-               "actual_training_actions": 0, "actual_optimizer_updates": 0,
-               "actual_evaluation_actions": 0, "actual_gradient_pairs": len(results) * BATCHES,
+               "kind": "gate_a_representation_probe_with_terminal_q_calibration",
+               "initial_audit": initial_audit, "midpoint_audit": mid_audit,
+               "fresh4b_audit": fresh_audit, "midpoint_trace_audits": trace_audits,
+               "actual_native_actions": 0, "actual_training_actions": 0,
+               "actual_optimizer_updates": 0, "actual_replay_presentations": 0,
+               "actual_evaluation_actions": 0,
+               "replay_episodes_inspected": sum(r["terminal_q"]["episodes"] for r in results),
+               "replay_transitions_inspected": sum(r["terminal_q"]["transitions"] for r in results),
+               "actual_gradient_pairs": len(results) * BATCHES,
                "seconds": time.monotonic() - started, "results": results}
     output = Path(output)
     output.mkdir(parents=True, exist_ok=False)
