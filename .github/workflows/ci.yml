@@ -29,6 +29,10 @@ jobs:
       - name: Install pinned recurrent replay compatibility controls
         if: (github.event_name == 'push' && github.ref == 'refs/heads/setup/cumulative-transfer-a' && (contains(github.event.head_commit.message, '[gate-a-replay-contract]') || contains(github.event.head_commit.message, '[gate-a-feature-outcome-probe]') || contains(github.event.head_commit.message, '[gate-a-frozen-td]') || contains(github.event.head_commit.message, '[gate-a-recurrent-contract]'))) || (github.event_name == 'push' && github.ref == 'refs/heads/setup/feature-outcome-probe' && contains(github.event.head_commit.message, '[gate-a-feature-outcome-probe]')) || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/setup/recurrent-') && contains(github.event.head_commit.message, '[gate-a-recurrent-contract]'))
         run: |
+          # The base dependency is intentionally open-ended; restore the exact
+          # Torch version recorded by the frozen Gate A archives before checking
+          # the pinned recurrent stack. Do not let the default resolver drift it.
+          pip install 'torch==2.15.0'
           pip install -e '.[recurrent-replay]'
           # Gate A frozen archives were recorded with MiniGrid 3.2.0; the base extra otherwise floats to 3.3.x.
           pip install --no-deps 'minigrid==3.2.0'
