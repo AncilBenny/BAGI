@@ -895,7 +895,7 @@ jobs:
           if-no-files-found: error
           retention-days: 30
   gate-a-frozen-representation-probe:
-    if: (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'research/gate-a-target-history-diagnostic') || (github.event_name == 'push' && github.ref == 'refs/heads/research/gate-a-target-history-diagnostic')
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'research/gate-a-target-history-diagnostic'
     needs: test
     runs-on: ubuntu-latest
     permissions:
@@ -904,7 +904,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ github.event.pull_request.head.sha }}
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
@@ -940,7 +940,7 @@ jobs:
           PY
       - name: Verify exact diagnostic source and tests
         env:
-          EXPECTED_SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          EXPECTED_SOURCE_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           test "$(git rev-parse HEAD)" = "$EXPECTED_SOURCE_SHA"
           ruff check .
@@ -948,7 +948,7 @@ jobs:
       - name: Run registered frozen representation and target probe
         env:
           GH_TOKEN: ${{ github.token }}
-          EXPECTED_SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          EXPECTED_SOURCE_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           test "$(git rev-parse HEAD)" = "$EXPECTED_SOURCE_SHA"
           gh api repos/${{ github.repository }}/actions/artifacts/15300044017/zip > "$RUNNER_TEMP/rep-initial.zip"
