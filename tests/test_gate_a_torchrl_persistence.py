@@ -150,7 +150,7 @@ def test_native_short_prefix_replay():
 
 
 def test_episode_shift_batch_matches_full_history_with_nonzero_bias():
-    from bagi.agents.torchrl_recurrent import EpisodeValues, WIDTH
+    from bagi.agents.torchrl_recurrent import WIDTH, EpisodeValues
 
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(211)
