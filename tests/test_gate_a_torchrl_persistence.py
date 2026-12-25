@@ -147,3 +147,35 @@ def test_native_short_prefix_replay():
     assert learner.update(2) >= 0
     assert learner.updates == 1
     assert learner.presentations == learner.training_actions
+
+
+def test_episode_shift_batch_matches_full_history_with_nonzero_bias():
+    from bagi.agents.torchrl_recurrent import EpisodeValues, WIDTH
+
+    with torch.random.fork_rng(devices=[]):
+        torch.manual_seed(211)
+        model = EpisodeValues(hidden=7)
+        model.lstm.bias_ih_l0.data.fill_(0.17)
+        model.lstm.bias_hh_l0.data.fill_(-0.03)
+        full = torch.randn(2, 5, WIDTH)
+    first = full[:, :1].expand(-1, full.shape[1], -1)
+    unshifted = torch.zeros(2, full.shape[1], 1, dtype=torch.bool)
+    legal = torch.ones(2, full.shape[1], 7, dtype=torch.bool)
+
+    # Independent full-history oracle: both rows start from zero state.
+    with torch.no_grad():
+        expected, _ = model.lstm(full)
+        expected = model.head(expected)
+        actual = model(full, first, unshifted, legal)
+        torch.testing.assert_close(actual, expected, rtol=1e-6, atol=1e-7)
+
+        # A next-state sequence begins after its first public observation.
+        # Each batch row must reconstruct its own (h,c), not share episode state.
+        shifted_input = full[:, 1:]
+        shifted_first = full[:, :1].expand(-1, shifted_input.shape[1], -1)
+        shifted = torch.ones(2, shifted_input.shape[1], 1, dtype=torch.bool)
+        shifted_legal = legal[:, 1:]
+        reconstructed = model(shifted_input, shifted_first, shifted, shifted_legal)
+        torch.testing.assert_close(
+            reconstructed, expected[:, 1:], rtol=1e-6, atol=1e-7,
+        )
