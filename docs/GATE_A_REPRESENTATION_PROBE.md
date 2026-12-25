@@ -96,3 +96,10 @@ holdouts for causal confirmation. This decision follows the mechanism separation
 in [Adam on Local Time (Ellis et al., NeurIPS 2024)](https://proceedings.neurips.cc/paper_files/paper/2024/hash/f2733d3b0dde1d74995f35a9cf442d38-Abstract-Conference.html)
 and the recurrent-architecture caution in
 [ReDo (Sokar et al., ICML 2023)](https://proceedings.mlr.press/v202/sokar23a.html).
+
+
+## 2026-12-25 — correction after active-feature / legal-action mask audit
+
+The apparent B gradient sparsity is structurally expected under the shared interface. The CartPole adapter forms 994 inputs from 980 leading zeros plus a 14-feature tail; hence 98.59% of LSTM input columns are inactive for B by construction. The observed ~99.3% near-zero input-weight gradients are close to that baseline. The shared Q head has seven outputs but only two legal CartPole actions; five masked outputs give 71.43% structurally inactive head gradients, exactly the observed fraction. Do not interpret either fraction as loss of plasticity or evidence for optimizer projection / unit recycling. Future gradient diagnostics must normalize by active input columns and legal outputs before comparing task interference.
+
+The source-level target audit also confirms both `done = terminated | truncated` and `terminated` are passed to DQNLoss, consistent with the pinned [TorchRL 0.15 contract](https://docs.pytorch.org/rl/0.15/reference/generated/torchrl.objectives.DQNLoss.html) and [TD(0) truncation semantics](https://docs.pytorch.org/rl/stable/reference/generated/torchrl.objectives.value.TD0Estimator.html). No timeout-bootstrap repair is justified. The large terminal-row B residual tail is still a descriptive lead only; compare it with reward and Q scales plus physical terminal outcomes before any intervention. No training or held-out access was performed.
