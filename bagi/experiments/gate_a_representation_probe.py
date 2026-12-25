@@ -17,11 +17,10 @@ from torch.nn import functional as F
 
 from bagi.agents.torchrl_recurrent import LEGAL, FailureWeightedDQN, inputs
 from bagi.experiments.cumulative_transfer import TASKS
-from bagi.experiments.gate_a_competence import NativePPOEnv
-from bagi.experiments.gate_a_shared_interface import SharedActuators
 from bagi.experiments.gate_a_adam_probe import adam_direction, clipped, cosine, flatten, gradients
 from bagi.experiments.gate_a_adaptive_retention import STREAM_OFFSET
 from bagi.experiments.gate_a_cartpole_acquisition import VERSIONS
+from bagi.experiments.gate_a_competence import NativePPOEnv
 from bagi.experiments.gate_a_midpoint_adam import MODES, MidpointAdamDQN, curve_metrics
 from bagi.experiments.gate_a_plastic_retention import weighted_gradients
 from bagi.experiments.gate_a_replay_competence import SEEDS, counters
@@ -39,6 +38,7 @@ from bagi.experiments.gate_a_sequential_replay import (
     streams,
     unpack_verified,
 )
+from bagi.experiments.gate_a_shared_interface import SharedActuators
 from bagi.workshop_runtime import source_revision
 
 MID_SOURCE = "7fe658bb6a8354c7b0f815c23fdea4b8fd5a22b3"
