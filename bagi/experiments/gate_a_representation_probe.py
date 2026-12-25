@@ -365,14 +365,19 @@ def replay_trace_observation_hashes(traces):
                 truncs.append(bool(truncated))
                 require(not (terminated or truncated) or index == len(actions) - 1,
                         "Archived action trace continues after native episode end")
+            native_end = terms[-1] or truncs[-1]
             native = env.env.rows[-1] if env.env.rows else None
-            require(native is not None and native["seed"] == seed
-                    and native["executed_actions"] == actions
-                    and native["action_sha256"] == row["action_sha256"]
-                    and native["physical_success"] == bool(row["physical_success"])
-                    and native["native_end"] == bool(row["native_end"])
-                    and terms[-1] == bool(row["terminated"])
-                    and truncs[-1] == bool(row["truncated"])
+            if native is not None:
+                require(native["seed"] == seed and native["executed_actions"] == actions
+                        and native["action_sha256"] == row["action_sha256"]
+                        and native["native_end"] == native_end,
+                        "Replayed native episode identity mismatch")
+            require((not native_end or native is not None)
+                    and bool(row["native_end"]) == native_end
+                    and bool(row["terminated"]) == terms[-1]
+                    and bool(row["truncated"]) == (truncs[-1] or not native_end)
+                    and bool(row["physical_success"]) ==
+                    (bool(native["physical_success"]) if native is not None else False)
                     and all(not flag for flag in terms[:-1])
                     and all(not flag for flag in truncs[:-1])
                     and abs(sum(rewards) - float(row["reward"])) <= 1e-5,
