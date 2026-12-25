@@ -58,3 +58,41 @@ registered gates. Local tests not executed; independent CI required.
 The previous artifact's representation/gate/target metrics remain descriptive, but its Adam cosine and conflict fields used the pre-repair sign convention. The helper now returns the actual hypothetical parameter displacement `parameter_after - parameter_before`; cosine is measured against the positive task gradient, so negative is descent-aligned and positive is conflict. The exact-source frozen Adam probe [48814606500](https://github.com/AncilBenny/BAGI/actions/runs/48814606500) confirms the corrected helper and records a nonuniform reset effect (see [append-only log](autonomous-research-log.md)).
 
 Rerun this already-registered frozen probe on the exact corrected source using the immutable A-pre, midpoint, and verified fresh4B archives. It compares A-pre, midpoint, unchanged carry, reset-moments and 5x-LR midpoint branches, plus historical fresh4B, with identical 16 paired 2A/4B batches per stage/seed (288 total). Reconcile source and archive hashes, all stage/seed records and zero mutation counters. Fresh4B is historical context, not a contemporaneous control; the preceding Adam-only probe used fresh2B and must not be relabelled. This is a retrospective diagnostic, not a fit or causal confirmation. Do not change the quarter-ratio/Q anchor or access held-out groups.
+
+
+## 2026-12-25 — recurrent-history / target / terminal-tail audit
+
+The frozen PR-event diagnostic on exact source `af5b6b66ab64f2fcfbbd16c2421ad5cf33db7d7f`
+([run 51778106063](https://github.com/AncilBenny/BAGI/actions/runs/51778106063),
+[artifact 17846395972](https://github.com/AncilBenny/BAGI/actions/runs/51778106063/artifacts/17846395972))
+passed both the general test job and the registered diagnostic job. Its 18
+seed/stage records comprise 288 computed replay-batch pairs and zero training
+actions, executed updates or evaluation actions. The exact archive digests,
+versions and counters are preserved in the append-only research log.
+
+The tested shifted online and target recurrent histories agree with full-history
+recomputation, and target-context evaluation restores the online policy exactly.
+All six Adam parameter steps equal the lifetime update count (8192); the
+diagnostic's 8192 soft-update expectation is source-derived, not an observed
+call counter. Static relative online/target parameter discrepancy is about
+0.0021–0.0034 on midpoint/unchanged/reset checkpoints, about 0.0059 on the
+5x-LR checkpoint, and about 0.0012–0.0017 on historical fresh4B. Do not call
+these temporal drift measurements.
+
+A terminal-vs-truncated one-step greedy TD split reveals large terminal-row
+B residual medians on unchanged carry (15.848/17.466/5.056 by seed) while
+truncated-row medians are .640/2.335/.679. Truncations retain bootstrap in the
+diagnostic. This is a targeted audit lead, not the training loss or evidence of
+competence. B gradients remain near zero in about 99.3% of sampled LSTM
+input-weight elements and 71.43% of Q-head elements, but not recurrent
+hidden-weight elements. Therefore next inspect the actual terminal target and
+input/action-to-Q gradient paths using the same frozen batches. Do not select an
+optimizer intervention, recycle coupled LSTM gates, or change the Q anchor.
+
+The historical fresh4B archive is not contemporaneous; no transfer claim is
+permitted. Keep the quarter-ratio/Q anchor, and require the matched live carry,
+fresh, frozen and maintained continual baseline plus independent grouped
+holdouts for causal confirmation. This decision follows the mechanism separation
+in [Adam on Local Time (Ellis et al., NeurIPS 2024)](https://proceedings.neurips.cc/paper_files/paper/2024/hash/f2733d3b0dde1d74995f35a9cf442d38-Abstract-Conference.html)
+and the recurrent-architecture caution in
+[ReDo (Sokar et al., ICML 2023)](https://proceedings.mlr.press/v202/sokar23a.html).
