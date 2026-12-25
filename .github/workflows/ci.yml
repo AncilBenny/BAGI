@@ -355,7 +355,7 @@ jobs:
           path: ${{ runner.temp }}/gate-a-midpoint-adam
           if-no-files-found: error
       - name: Registered frozen representation and target probe
-        if: github.event_name == 'push' && github.ref == 'refs/heads/setup/cumulative-transfer-a' && contains(github.event.head_commit.message, '[gate-a-replay-contract]') && contains(github.event.head_commit.message, '[gate-a-representation-probe]')
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/setup/cumulative-transfer-a' || github.event_name == 'push' && github.ref == 'refs/heads/research/gate-a-target-history-diagnostic') && contains(github.event.head_commit.message, '[gate-a-replay-contract]') && contains(github.event.head_commit.message, '[gate-a-representation-probe]')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -365,7 +365,7 @@ jobs:
           gh api repos/${{ github.repository }}/actions/artifacts/15313921543/zip > "$RUNNER_TEMP/rep-fresh.zip"
           python -m bagi.experiments.gate_a_representation_probe --initial "$RUNNER_TEMP/rep-initial.zip" --mid "$RUNNER_TEMP/rep-mid.zip" --fresh "$RUNNER_TEMP/rep-fresh.zip" --output "$RUNNER_TEMP/gate-a-representation-probe"
       - uses: actions/upload-artifact@v4
-        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/setup/cumulative-transfer-a' && contains(github.event.head_commit.message, '[gate-a-replay-contract]') && contains(github.event.head_commit.message, '[gate-a-representation-probe]') }}
+        if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/setup/cumulative-transfer-a' || github.event_name == 'push' && github.ref == 'refs/heads/research/gate-a-target-history-diagnostic') && contains(github.event.head_commit.message, '[gate-a-replay-contract]') && contains(github.event.head_commit.message, '[gate-a-representation-probe]') }}
         with:
           name: bagi-gate-a-representation-probe-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/gate-a-representation-probe
