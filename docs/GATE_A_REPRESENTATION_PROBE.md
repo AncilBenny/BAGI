@@ -103,3 +103,39 @@ and the recurrent-architecture caution in
 The apparent B gradient sparsity is structurally expected under the shared interface. The CartPole adapter forms 994 inputs from 980 leading zeros plus a 14-feature tail; hence 98.59% of LSTM input columns are inactive for B by construction. The observed ~99.3% near-zero input-weight gradients are close to that baseline. The shared Q head has seven outputs but only two legal CartPole actions; five masked outputs give 71.43% structurally inactive head gradients, exactly the observed fraction. Do not interpret either fraction as loss of plasticity or evidence for optimizer projection / unit recycling. Future gradient diagnostics must normalize by active input columns and legal outputs before comparing task interference.
 
 The source-level target audit also confirms both `done = terminated | truncated` and `terminated` are passed to DQNLoss, consistent with the pinned [TorchRL 0.15 contract](https://docs.pytorch.org/rl/0.15/reference/generated/torchrl.objectives.DQNLoss.html) and [TD(0) truncation semantics](https://docs.pytorch.org/rl/stable/reference/generated/torchrl.objectives.value.TD0Estimator.html). No timeout-bootstrap repair is justified. The large terminal-row B residual tail is still a descriptive lead only; compare it with reward and Q scales plus physical terminal outcomes before any intervention. No training or held-out access was performed.
+
+
+## 2026-12-25 — archive-wide terminal Q-scale follow-up
+
+A separate read-only pass over all 256 retained CartPole replay episodes in each
+shared-midpoint arm (archive artifact `15318034354`, SHA256
+`1de37599077017e04cfe5a4596b24b7e38ffddc420937afaed25f92bf39c4a58`)
+reconstructed the saved online and target networks from their state dictionaries.
+For each final transition it recomputed the diagnostic Double-DQN one-step target
+using the stored terminal flag and the two legal CartPole actions. This is a
+retrospective replay-state analysis, not TorchRL's weighted loss, physical
+evaluation, training, or causal confirmation.
+
+Every final transition had reward 1.0. True-terminal bootstrap is zero, so
+`|TD| = |1 - Q_online(s,a)|`. Median terminal Q values for seeds 151/157/163
+were 3.63/26.17/5.64 on unchanged carry, 3.21/12.15/7.69 after moment reset,
+and 10.22/30.56/10.68 in the 5x-LR arm; corresponding absolute residual medians
+were 2.78/25.17/4.64, 2.67/11.15/6.69 and 9.22/29.56/9.68. Midpoint values
+were near reward scale (Q 1.50–2.13; residual 0.50–1.25). Truncated replay
+episodes have much larger Q values because their final transition retains
+bootstrap; the 5x-LR arm's truncated Q medians are about 91–93 versus 44–50
+on unchanged carry. These are not independent success measurements and do not
+justify a finite-horizon bound because truncation is treated as a continuing
+task cutoff.
+
+The terminal residual tail therefore reflects elevated online Q on failed
+terminal actions, not a terminal bootstrap leak. Target Q on the same terminal
+actions is also elevated for some seeds, so the target network is not a complete
+explanation. Reset and 5x-LR effects are heterogeneous / scale-inflating and
+do not authorize an optimizer intervention. Preserve the quarter-ratio/Q
+anchor. Next diagnostic, if registered, should separate terminal Q calibration
+by seed, legal action, and physical replay outcome while reporting online and
+target values separately. This conclusion is consistent with the pinned
+[TorchRL 0.15 DQNLoss](https://docs.pytorch.org/rl/0.15/reference/generated/torchrl.objectives.DQNLoss.html)
+and [TD(0) truncation semantics](https://docs.pytorch.org/rl/stable/reference/generated/torchrl.objectives.value.TD0Estimator.html);
+no timeout-bootstrap defect is established.
