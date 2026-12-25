@@ -139,3 +139,31 @@ target values separately. This conclusion is consistent with the pinned
 [TorchRL 0.15 DQNLoss](https://docs.pytorch.org/rl/0.15/reference/generated/torchrl.objectives.DQNLoss.html)
 and [TD(0) truncation semantics](https://docs.pytorch.org/rl/stable/reference/generated/torchrl.objectives.value.TD0Estimator.html);
 no timeout-bootstrap defect is established.
+
+
+## 2026-12-25 — correction: common-replay terminal Q-scale audit
+
+**Supersedes the preceding archive-wide Q-scale paragraph.** That first pass
+mistakenly evaluated each arm on its own replay buffer. The corrected pass
+evaluates every midpoint / unchanged / reset / 5x-LR model on the identical
+256-episode B replay buffer from the shared midpoint archive for each seed,
+matching the registered probe's common-batch comparison. The first 64
+episode-ID-sorted rows reproduce the registered unchanged terminal residual
+medians and terminal/truncation counts.
+
+On all 256 shared B episodes, median terminal online chosen-action Q for
+seeds 151/157/163 is 1.68/2.13/1.50 at midpoint, 14.73/19.82/6.44 unchanged,
+24.76/20.23/3.61 after reset, and 8.99/11.26/6.19 at 5x LR. Since every
+terminal reward is 1.0 and terminal bootstrap is zero, the corresponding
+absolute residual medians are 0.75/1.25/0.50, 13.73/18.82/5.44,
+23.76/19.23/2.61 and 7.99/10.26/5.19. Target-network Q on the same
+executed terminal action is also elevated in some arms, but it is not part
+of the terminal target. Truncated-state Q medians are 49.50/47.37/44.12
+unchanged, 54.39/51.84/46.69 reset, and 90.18/91.61/84.69 at 5x LR.
+
+Thus reset is seed-heterogeneous; 5x LR lowers terminal residuals on these
+shared replay states but has a much larger truncated-state value scale and
+does not resolve the previously observed A-retention cost. These are
+retrospective replay-state values, not physical success, actual training
+loss or causal confirmation. No optimizer or learner change is selected.
+Preserve the quarter-ratio/Q anchor and the independent-control requirements.
