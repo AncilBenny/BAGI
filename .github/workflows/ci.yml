@@ -917,7 +917,27 @@ jobs:
           pip install 'torch==2.15.0'
           pip install -e '.[recurrent-replay]'
           pip install --no-deps 'minigrid==3.2.0'
-          python -c 'import torchrl, tensordict; from importlib.metadata import version; actual = {p: version(p) for p in ("torch", "torchrl", "tensordict", "gymnasium", "minigrid", "numpy")}; expected = {"torch": "2.15.0", "torchrl": "0.15.0", "tensordict": "0.15.6", "gymnasium": "1.4.0", "minigrid": "3.2.0", "numpy": "2.4.6"}; print(actual); assert actual == expected, f"Frozen Gate A dependency mismatch: {actual!r}'
+          python - <<'PY'
+          import torchrl, tensordict
+          from importlib.metadata import version
+
+          actual = {
+              package: version(package)
+              for package in (
+                  "torch", "torchrl", "tensordict", "gymnasium", "minigrid", "numpy"
+              )
+          }
+          expected = {
+              "torch": "2.15.0",
+              "torchrl": "0.15.0",
+              "tensordict": "0.15.6",
+              "gymnasium": "1.4.0",
+              "minigrid": "3.2.0",
+              "numpy": "2.4.6",
+          }
+          print(actual)
+          assert actual == expected, f"Frozen Gate A dependency mismatch: {actual!r}"
+          PY
       - name: Verify exact diagnostic source and tests
         env:
           EXPECTED_SOURCE_SHA: ${{ github.event.pull_request.head.sha }}
