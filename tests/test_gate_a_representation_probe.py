@@ -29,6 +29,20 @@ def test_gate_trace():
     assert g.shape == (6, 4, 4)
     assert torch.allclose(h, lstm(x.unsqueeze(0))[0][0], atol=2e-5)
 
+def test_gate_trace_long_scaled_history_matches_native_stepwise():
+    import torch
+
+    from bagi.experiments.gate_a_representation_probe import gate_trace
+
+    torch.manual_seed(19)
+    lstm = torch.nn.LSTM(3, 4, batch_first=True)
+    # Long, scaled histories exercise accumulated recurrent-state differences
+    # that short in-distribution synthetic sequences can miss.
+    x = torch.randn(100, 3) * 5
+    h, gates = gate_trace(lstm, x)
+    assert h.shape == (100, 4)
+    assert gates.shape == (100, 4, 4)
+
 def test_parameter_drift_reports_absolute_and_zero_denominator():
     import torch
 

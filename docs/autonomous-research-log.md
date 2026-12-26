@@ -321,3 +321,12 @@ Next: repair only the feature-anchor workflow's missing pinned recurrent
 install/test conditions on an isolated branch, pass preflight CI, then issue
 the existing registered feature-anchor marker on that exact source. Preserve
 its original budgets, archives, seeds, controls and exploratory label.
+
+
+## 2026-12-26 — frozen feature-outcome probe consumed
+
+Exact repaired source `2caf09ea35fbdc74d6abc5c53ffe1118a0f89b72` passed push CI [51961333604](https://github.com/AncilBenny/BAGI/actions/runs/51961333604) and PR-event CI [51961337585](https://github.com/AncilBenny/BAGI/actions/runs/51961337585). Push job 160655080070 ran registered frozen feature-outcome step 46 and uploaded artifact [17917446677](https://github.com/AncilBenny/BAGI/actions/runs/51961333604/artifacts/17917446677), SHA256 `d048606ae7300fb271f020c5c287c000a889d454527138b519da4464d1c8a250`; the downloaded ZIP independently matched the digest. Exact clean source, pinned dependency versions and input archive digests are embedded in summary.json. The 12 seed/stage rows contain 192 gradient pairs; native/training actions, optimizer updates, evaluation actions and evaluation episodes are zero.
+
+On common old A replay, feature-anchor normalized feature error is 0.001–0.003 versus 0.276–0.483 unchanged, but actual-policy Q/action agreement is 0.439–0.693 versus 0.667–0.827 unchanged. Counterfactual teacher-head/current-feature agreement rises to 0.573–0.764. This is retrospective representation/head substitution, not executed behavior; it indicates preserving features alone did not preserve compatible Q behavior. No causal intervention or transfer claim follows. The completed feature-anchor fit remains negative due to A retention loss and inconsistent B-AUC differences.
+
+Decision: retain quarter-ratio/Q anchor; no Adam-Rel, LR, projection, ReDo or recurrent recycling selection. Prepare one read-only output-head/online-target alignment and gradient-support audit on identical replay batches, including full-history and terminal/timeout checks. No held-out access; historical fresh remains contextual. Research interpretation follows [Adam on Local Time (Ellis et al., NeurIPS 2024)](https://proceedings.neurips.cc/paper_files/paper/2024/hash/f2733d3b0dde1d74995f35a9cf442d38-Abstract-Conference.html) and [ReDo (Sokar et al., ICML 2023)](https://proceedings.mlr.press/v202/sokar23a.html).

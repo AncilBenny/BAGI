@@ -19,7 +19,12 @@ from bagi.experiments.gate_a_cartpole_acquisition import VERSIONS
 from bagi.experiments.gate_a_feature_anchor import MODES, FeatureAnchorDQN
 from bagi.experiments.gate_a_replay_competence import SEEDS, counters
 from bagi.experiments.gate_a_replay_match import CarryB4
-from bagi.experiments.gate_a_representation_probe import feature_metrics, inspect_model
+from bagi.experiments.gate_a_representation_probe import (
+    feature_metrics,
+    inspect_model,
+    physical_outcome_map,
+    replay_trace_observation_hashes,
+)
 from bagi.experiments.gate_a_retention import rows, same_replay
 from bagi.experiments.gate_a_sequential_replay import (
     ARM,
@@ -36,22 +41,22 @@ from bagi.experiments.gate_a_sequential_replay import (
 )
 from bagi.workshop_runtime import source_revision
 
-FEATURE_SOURCE = "b71de11ecfb880d57d6375823c66ae868abd1a46"
-FEATURE_SHA = "a012d58c210cd79ec7134a15877ecb6a862c975bce604eeeee131e5ecc3e8835"
+FEATURE_SOURCE = "f8d2a519fd6d73b87f53e307a97c539c8633c35d"
+FEATURE_SHA = "eebe24da574a9dcd6f661e80f0fc9da3f6821669510e2375a3b0b24d00bcf8fc"
 STAGES = ("frozen", "unchanged", "feature_anchor", "fresh")
 COUNTS = {
     "exposure_actions": 393216,
     "training_actions": 294912,
     "optimizer_updates": 73728,
-    "replay_presentations": 12381015,
+    "replay_presentations": 12198258,
     "anchor_presentations": 707942,
     "feature_pair_presentations": 353971,
-    "evaluation_actions": 219907,
+    "evaluation_actions": 220047,
     "evaluation_episodes": 4800,
     "a_episode_presentations": 98304,
     "b_episode_presentations": 294912,
     "a_transition_presentations": 707942,
-    "b_transition_presentations": 11673073,
+    "b_transition_presentations": 11490316,
 }
 
 
@@ -66,7 +71,6 @@ def unpack_feature(archive, root):
         ), "Feature archive membership mismatch")
         require(bundle.testzip() is None, "Feature archive CRC mismatch")
         bundle.extractall(root)
-
 
 def checkpoint(root, seed, mode):
     arm = "carry" if mode in ("feature_anchor", "unchanged") else mode
@@ -134,7 +138,7 @@ def audit_feature(root, versions):
             traces += len(exposure)
             points += len(curve)
     require(names == {str(p.relative_to(root)) for p in root.rglob("*") if p.is_file()}
-            and (files, traces, points) == (300, 18756, 60), "Unexpected archive contents")
+            and (files, traces, points) == (300, 18918, 60), "Unexpected archive contents")
     for key, expected in COUNTS.items():
         require(sum(r[key] for r in s["results"]) == s["actual_" + key] == expected,
                 "Aggregate mismatch: " + key)
@@ -214,6 +218,16 @@ def inspect_seed(root, initial, scratch, seed, records):
     pre = FailureWeightedDQN.load(pre_path / "learner")
     frozen, unchanged, feature, fresh = models
     old, new = rows(pre.replay[0]), rows(unchanged.replay[1])
+    # Bind the shared B replay to actual public CartPole histories and physical
+    # outcomes from the unchanged live-control exposure trace.  The diagnostic
+    # must not infer terminal outcomes from reward or action sequences alone.
+    traces = read_rows(root / "unchanged" / f"exposure-{seed}.jsonl")
+    observation_by_seed, replay_audit = replay_trace_observation_hashes(traces)
+    outcome_by_observation, trace_audit = physical_outcome_map(
+        traces, observation_by_seed)
+    require(replay_audit["cartpole_trace_replay_episodes"] > 0
+            and trace_audit["unique_observation_histories"] > 0,
+            "Missing verified public B outcome histories")
     require(len(old) == len(new) == 256 and not len(fresh.replay[0])
             and not len(frozen.replay[1]) and not len(pre.replay[1])
             and all(same_replay(old, rows(m.replay[0])) for m in models[:3]),
@@ -234,7 +248,7 @@ def inspect_seed(root, initial, scratch, seed, records):
         teacher = ({k: v.clone() for k, v in model.teacher.state_dict().items()}
                    if isinstance(model, CarryB4) else None)
         # Existing native loss and analytic Adam implementation: 16 fixed 2A/4B pairs.
-        metrics = inspect_model(model, old, new)
+        metrics = inspect_model(model, old, new, outcome_by_observation)
         full = full_old_metrics(model, pre, old)
         if teacher is not None:
             require(equal_state(model.teacher.state_dict(), teacher), "Probe mutated teacher")
