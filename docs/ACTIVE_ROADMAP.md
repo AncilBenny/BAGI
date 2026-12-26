@@ -126,3 +126,27 @@ The A representation summaries show substantially higher LSTM gate saturation an
 ## 2026-12-26 append-only correction — Adam step accounting
 
 Correction to the immediately preceding probe-outcome entry: the per-stage Adam step/lifetime-update values for each of the six parameters are A-pre 8,192/8,192; shared midpoint 12,288/12,288; unchanged 16,384/16,384; moment-reset 4,096/16,384 (all six parameters explicitly mismatched); 5x LR 16,384/16,384; historical fresh4B 8,192/8,192. The source-derived expected soft-target call count for the midpoint fork arms is 16,384. The moment-reset diagnostic therefore preserves lifetime update accounting while deliberately resetting the local bias-correction step; it is not a fully persistent optimizer success. The frozen probe itself made no optimizer/target updates and did not mutate any optimizer state. This correction supersedes only the inaccurate step-count sentence in the preceding entry; all other recorded counters and findings remain unchanged.
+
+
+### Gate A — 2026-12-26 recurrent gate audit and next intervention
+
+The exact-source gate-resolved frozen probe (source
+`b9459dc877dc5e31847e65b4f64c6541f7860e25`, push run
+[51910399743](https://github.com/AncilBenny/BAGI/actions/runs/51910399743),
+PR run
+[51910404292](https://github.com/AncilBenny/BAGI/actions/runs/51910404292))
+reproduced 288 retrospective pairs with zero state mutation. Per-gate
+gradients do not show persistent A/B conflict; the 5x-LR arm shows the
+largest A rank/dormancy/saturation deterioration. Retain quarter-ratio/Q
+anchor and test representation preservation rather than stronger steps.
+Details and citations: [GATE_A_FEATURE_ANCHOR.md](GATE_A_FEATURE_ANCHOR.md).
+
+The next action is the existing registered feature-anchor exploratory
+comparison, after its pinned recurrent dependency/test gate is repaired and
+preflighted on an isolated branch. It retains the Q anchor and full persistent
+state, and includes contemporaneous unchanged, fresh and frozen controls.
+It is not independent confirmation: a maintained compatible continual
+baseline and disjoint grouped holdouts remain required. PFRL is a maintained
+recurrent-DQN substrate but not a continual baseline; any adapter must
+recompute complete online/target histories. Do not vendor CORA CLEAR, FAME or
+3RL as drop-in methods.
