@@ -2,11 +2,6 @@ name: BAGI Research Loop
 
 # Scheduled research is admitted only after exact CI provenance and orderly branch checks.
 on:
-  push:
-    branches: [main]
-    paths:
-      - .github/workflows/bagi-research-loop.yml
-      - scripts/bagi_research_dispatch.py
   workflow_dispatch:
     inputs:
       force_retrain:
@@ -17,9 +12,8 @@ on:
         description: "Research study to execute"
         type: choice
         required: true
-        default: runtime
+        default: legacy
         options:
-          - runtime
           - legacy
           - m1
   schedule:
@@ -29,7 +23,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: bagi-research-convergence
+  group: bagi-research-loop
   cancel-in-progress: false
 
 jobs:
@@ -89,7 +83,7 @@ jobs:
     if: needs.audit.result == 'success'
     runs-on: ubuntu-latest
     env:
-      BAGI_RESEARCH_STUDY: ${{ inputs.study || 'runtime' }}
+      BAGI_RESEARCH_STUDY: ${{ inputs.study || 'legacy' }}
       BAGI_RESEARCH_SOURCE_SHA: ${{ needs.audit.outputs.research_sha }}
     permissions:
       contents: read
@@ -125,7 +119,7 @@ jobs:
           echo "day=$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"
 
       - name: Reuse any successful evaluation of this exact revision
-        if: env.BAGI_RESEARCH_STUDY != 'runtime' && inputs.force_retrain != true
+        if: inputs.force_retrain != true
         id: evaluated
         uses: actions/cache/restore@v4
         with:
@@ -154,12 +148,6 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -e '.[dev,rl]'
-
-      - name: Install BAGI for scheduled runtime validation
-        if: steps.evaluated.outputs.cache-hit != 'true' && env.BAGI_RESEARCH_STUDY == 'runtime'
-        run: |
-          python -m pip install --upgrade pip
-          pip install -e '.[dev]'
 
       - name: Verify research platform
         if: steps.evaluated.outputs.cache-hit != 'true'
@@ -235,13 +223,13 @@ jobs:
           retention-days: 30
 
       - name: Save successful revision evaluation marker
-        if: env.BAGI_RESEARCH_STUDY != 'runtime' && steps.evaluated.outputs.cache-hit != 'true'
+        if: steps.evaluated.outputs.cache-hit != 'true'
         run: |
           mkdir -p .bagi-evaluated
           printf 'Evaluated %s on %s\n' "${{ steps.revision.outputs.sha }}" "${{ steps.revision.outputs.day }}" > .bagi-evaluated/marker.txt
 
       - uses: actions/cache/save@v4
-        if: env.BAGI_RESEARCH_STUDY != 'runtime' && steps.evaluated.outputs.cache-hit != 'true'
+        if: steps.evaluated.outputs.cache-hit != 'true'
         with:
           path: .bagi-evaluated
           key: bagi-evaluated-${{ steps.revision.outputs.sha }}-${{ env.BAGI_RESEARCH_STUDY }}
