@@ -278,3 +278,46 @@ literature decision is recorded in `docs/GATE_A_REPRESENTATION_PROBE.md`:
 Adam on Local Time is conditional on abrupt objective changes, while
 feed-forward ReDo recycling is not a drop-in for the coupled recurrent LSTM.
 No held-out data or registration was changed.
+
+
+## 2026-12-26 — gate-resolved recurrent diagnostic consumed
+
+Exact source `b9459dc877dc5e31847e65b4f64c6541f7860e25` passed push CI
+[51910399743](https://github.com/AncilBenny/BAGI/actions/runs/51910399743)
+and PR-event CI
+[51910404292](https://github.com/AncilBenny/BAGI/actions/runs/51910404292):
+Ruff clean, 1,016 pytest passed / 25 skipped / 47 subtests, and 59 recurrent
+compatibility tests passed. Push artifact 17897094168 SHA256
+`bd7cfe6ae17e02f94043b79dc9a553a53f8492904a9defc34be4319c386e5993`;
+PR artifact 17897612843 SHA256
+`fe187d4eb393c2e8770cc2083ddd507d521080865cdb0ea7328ea68a4a6a97a5`.
+Both embed the exact clean source and pinned versions, 18 stage/seed records,
+288 gradient pairs, 4,608 replay episodes / 185,328 transitions, and zero
+native/training actions, optimizer updates, replay presentations or
+evaluation actions. Repeated numeric results agree within 7.5e-7 relative
+difference excluding elapsed time.
+
+Gate-level gradients are sparse (~93.11% near-zero B entries across each
+gate/stage) and A/B cosine remains near zero; no persistent executed-update
+conflict is established. The 5x-LR arm degrades A representation most
+(effective rank 4.09 midpoint to 2.65; low activity .380 to .563; input/
+forget/output saturation .791/.747/.780). Moment reset remains seed-variable.
+Decision: retain quarter-ratio/Q anchor, reject stronger LR and do not select
+Adam-Rel/PCGrad/ReDo. The existing recurrent feature-anchor intervention is
+the next exploratory step; its exact inputs were re-downloaded and
+SHA256-verified (A-pre 15300044017, midpoint 15318034354, representation
+15320191483). It includes unchanged/fresh/frozen controls but lacks the
+maintained continual baseline and independent grouped holdouts, so it cannot
+establish positive transfer.
+
+Baseline audit: CORA CLEAR is old and explicitly disallows LSTM; FAME's DQN
+is feed-forward with no root license; Amazon 3RL is continuous recurrent SAC
+and old; PFRL is MIT and maintained (commit 3578e33, 2026-03-02) with
+recurrent discrete DQN, but is generic and stores recurrent states in replay.
+A BAGI-compatible ER baseline would need full-history online/target
+recomputation. No dependency was added.
+
+Next: repair only the feature-anchor workflow's missing pinned recurrent
+install/test conditions on an isolated branch, pass preflight CI, then issue
+the existing registered feature-anchor marker on that exact source. Preserve
+its original budgets, archives, seeds, controls and exploratory label.
