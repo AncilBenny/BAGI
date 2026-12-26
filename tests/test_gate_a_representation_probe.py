@@ -168,3 +168,40 @@ def test_terminal_group_summary_separates_action_and_physical_outcome():
     assert success["count"] == 2
     assert success["online_q_chosen_median"] == pytest.approx(3.)
     assert success["abs_td_p90"] == pytest.approx(4.)
+
+
+def test_lstm_gate_gradient_metrics_separates_i_f_g_o_and_labels_displacement():
+    import torch
+
+    from bagi.experiments.gate_a_representation_probe import (
+        LSTM_GATE_NAMES,
+        lstm_gate_gradient_metrics,
+    )
+
+    names = (
+        "module.0.module.lstm.weight_ih_l0",
+        "module.0.module.lstm.weight_hh_l0",
+        "module.0.module.lstm.bias_ih_l0",
+        "module.0.module.lstm.bias_hh_l0",
+    )
+    named = tuple((name, torch.nn.Parameter(torch.zeros(8, 2))) for name in names)
+
+    def gates(base):
+        return torch.cat(
+            [torch.full((2, 2), float(base + index)) for index in range(4)], dim=0
+        )
+
+    grad_a = [gates(1) for _ in named]
+    grad_b = [gates(2) for _ in named]
+    mixed = [gates(3) for _ in named]
+    displacement = [gates(.5) for _ in named]
+    direction = torch.cat([value.reshape(-1) for value in displacement])
+
+    result = lstm_gate_gradient_metrics(named, grad_a, grad_b, mixed, direction)
+    assert tuple(result) == LSTM_GATE_NAMES
+    assert result["input"]["a_gradient_norm"] == pytest.approx(4.)
+    assert result["forget"]["a_gradient_norm"] == pytest.approx(8.)
+    assert result["candidate"]["a_gradient_norm"] == pytest.approx(12.)
+    assert result["output"]["a_gradient_norm"] == pytest.approx(16.)
+    assert result["input"]["hypothetical_adam_displacement_norm"] == pytest.approx(2.)
+    assert result["input"]["b_near_zero_gradient_fraction"] == 0.

@@ -292,6 +292,58 @@ def adam_moment_metrics(state, group, gradient):
             "scaled_gradient_quantiles": quantiles(gradient.abs() / (v + group["eps"]))}
 
 
+LSTM_GATE_NAMES = ("input", "forget", "candidate", "output")
+LSTM_PARAMETER_SUFFIXES = {
+    "weight_ih_l0", "weight_hh_l0", "bias_ih_l0", "bias_hh_l0",
+}
+
+
+def lstm_gate_gradient_metrics(named, gradients_a, gradients_b, mixed, direction):
+    """Aggregate raw gradients and hypothetical Adam displacement by LSTM gate."""
+    parts = {gate: {key: [] for key in ("a", "b", "mixed", "displacement")}
+             for gate in LSTM_GATE_NAMES}
+    cursor = parameter_count = 0
+    for (name, parameter), grad_a, grad_b, grad_mixed in zip(
+        named, gradients_a, gradients_b, mixed, strict=True
+    ):
+        displacement = direction[cursor:cursor + parameter.numel()].reshape_as(parameter)
+        cursor += parameter.numel()
+        if ".lstm." not in name or name.rsplit(".", 1)[-1] not in LSTM_PARAMETER_SUFFIXES:
+            continue
+        require(parameter.ndim >= 1 and parameter.shape[0] % 4 == 0,
+                "LSTM parameter cannot be split into four gates")
+        tensors = {
+            "a": grad_a, "b": grad_b, "mixed": grad_mixed,
+            "displacement": displacement,
+        }
+        for key, tensor in tensors.items():
+            require(tensor.shape == parameter.shape and torch.isfinite(tensor).all(),
+                    "Invalid gate-resolved tensor")
+            for gate, chunk in zip(LSTM_GATE_NAMES, tensor.chunk(4, dim=0), strict=True):
+                parts[gate][key].append(chunk.reshape(-1))
+        parameter_count += 1
+    require(cursor == direction.numel(), "Adam displacement length mismatch")
+    require(parameter_count == 4, "Expected four parameters for the one-layer LSTM")
+    result = {}
+    for gate in LSTM_GATE_NAMES:
+        values = {key: torch.cat(chunks) for key, chunks in parts[gate].items()}
+        a, b = values["a"], values["b"]
+        mixed_gradient, displacement = values["mixed"], values["displacement"]
+        result[gate] = {
+            "a_gradient_norm": float(a.norm()),
+            "b_gradient_norm": float(b.norm()),
+            "mixed_gradient_norm": float(mixed_gradient.norm()),
+            "hypothetical_adam_displacement_norm": float(displacement.norm()),
+            "update_gradient_ratio": float(displacement.norm()) /
+            max(float(mixed_gradient.norm()), 1e-12),
+            "a_b_gradient_cosine": cosine(a, b),
+            "a_hypothetical_adam_cosine": cosine(a, displacement),
+            "b_hypothetical_adam_cosine": cosine(b, displacement),
+            "b_near_zero_gradient_fraction": float((b.abs() <= 1e-8).float().mean()),
+        }
+    return result
+
+
 def gradient_metrics(model, old, new):
     named = tuple(model.policy.named_parameters())
     opt = tuple(p for group in model.optimizer.param_groups for p in group["params"])
@@ -307,7 +359,8 @@ def gradient_metrics(model, old, new):
         a, b = flatten(ga), flatten(gb)
         record = {"a_b_cosine": cosine(a, b), "adam_a_cosine": cosine(a, direction),
                   "adam_b_cosine": cosine(b, direction), "adam_norm": float(direction.norm()),
-                  "mixed_gradient_norm": float(flatten(mixed).norm()), "layers": {}}
+                  "mixed_gradient_norm": float(flatten(mixed).norm()), "layers": {},
+                  "lstm_gates": lstm_gate_gradient_metrics(named, ga, gb, mixed, direction)}
         cursor = 0
         for (name, p), g_a, g_b, g in zip(named, ga, gb, mixed, strict=True):
             d = direction[cursor:cursor + p.numel()]

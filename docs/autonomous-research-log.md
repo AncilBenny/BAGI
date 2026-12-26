@@ -254,3 +254,27 @@ Correction to the immediately preceding probe-outcome entry: the per-stage Adam 
 - Probe artifact [17871158822](https://github.com/AncilBenny/BAGI/actions/runs/51844409162/artifacts/17871158822), SHA256 `f9c0d35afbc446b89affd3b48119df20ad08931c63dfe4736c93f35b24f66d84`; provenance artifact [17871243016](https://github.com/AncilBenny/BAGI/actions/runs/51844409162/artifacts/17871243016), SHA256 `f0b39e1111a8f3bf19c42f7977a714dbb329d1ae01f95df74607f78e7afbbbbc`. Downloaded ZIP bytes independently rehashed to the artifact digest. Kind `gate_a_representation_probe_with_terminal_q_calibration`, source exact, worktree clean. Three seeds (151/157/163), six stages, 18 stage-seed records, 288 paired exploratory gradient batches, 4,608 replay episodes / 185,328 transitions inspected and terminal-Q summaries over 256 episodes / 8,584 transitions. Actual native actions, training actions, optimizer updates, replay presentations and evaluation actions all zero; no state mutation. `scientific_pass=false` denotes a read-only diagnostic, not a failed fit.
 - A activation variance/effective rank/input+output saturation means: A-pre 0.00606/4.55/0.101+0.015; unchanged 0.00188/3.58/0.556+0.498; moment reset 0.00188/3.53/0.580+0.517; 5x LR 0.00099/2.65/0.791+0.780. In unchanged B batches, near-zero gradient fractions averaged 0.993 for LSTM input weights and 0.714 for Q-head weights/bias, while recurrent hidden weights and input biases had effectively zero near-zero fraction. Reset did not materially remove this localization. These are frozen-batch support statistics and hypothetical Adam directions, not executed updates or causal proof. The 5x arm remains the clearest A-representation degradation.
 - Decision: retain quarter-ratio/Q anchor; do not select Adam-Rel, 5x LR, PCGrad, ReDo, recurrent unit recycling or architecture changes. The next discriminating diagnostic is gate-resolved input/recurrent/output gradient support and saturation on identical replay batches, with complete-history recomputation and online/target/terminal-timeout alignment checked separately. Historical fresh4B remains context only; no transfer claim or fit follows. PR #8 still lacks an independent submitted review; keep it open and do not access held-out groups. This interpretation is consistent with the primary [Adam on Local Time (Ellis et al., NeurIPS 2024)](https://proceedings.neurips.cc/paper_files/paper/2024/hash/f2733d3b0dde1d74995f35a9cf442d38-Abstract-Conference.html): Adam-Rel addresses large steps after objective/target changes, not an assumed small late step.
+
+## 2026-12-26 — gate-resolved LSTM gradient diagnostic prepared
+
+The repaired exact-source probe on PR #8 head `35d24bb0d1dbc6509248ccbfb906337d5a7ce767`
+completed its registered read-only execution (PR run
+[51850584028](https://github.com/AncilBenny/BAGI/actions/runs/51850584028),
+artifact [17872934304](https://github.com/AncilBenny/BAGI/actions/runs/51850584028/artifacts/17872934304)).
+The downloaded artifact digest matches GitHub. It inspected 4,608 replay
+episodes / 185,328 transitions and computed 288 gradient pairs; native/training
+actions, optimizer updates, replay presentations and evaluation actions were
+all zero. Moment-reset evidence remains seed-variable; 5x LR worsens A terminal
+TD medians in all three seeds. No optimizer intervention is selected.
+
+The layer-level gradient report does not isolate the four concatenated LSTM
+gates. An isolated follow-up candidate therefore partitions the same A, B,
+mixed and analytically computed Adam-displacement vectors into input/forget/
+candidate/output gates. It reuses the same batches and archives, labels
+displacements hypothetical, and adds no training, sampling or evaluation.
+This is an engineering/diagnostic extension, not a new scientific result;
+its CI and artifact are pending. Keep the quarter-ratio/Q anchor. The
+literature decision is recorded in `docs/GATE_A_REPRESENTATION_PROBE.md`:
+Adam on Local Time is conditional on abrupt objective changes, while
+feed-forward ReDo recycling is not a drop-in for the coupled recurrent LSTM.
+No held-out data or registration was changed.
