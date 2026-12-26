@@ -229,7 +229,7 @@ jobs:
           must remain out of commits. This job proposes code only; it cannot
           execute training. The separate validation step runs Ruff and pytest.
           PROMPT
-      copilot -p "$(cat "$RUNNER_TEMP/bagi-agent-prompt.txt")"             -s --no-ask-user --available-tools='view,edit,grep,glob'             --allow-tool='write' --deny-tool='shell' --deny-tool='url'             --secret-env-vars='COPILOT_GITHUB_TOKEN'             > "$RUNNER_TEMP/bagi-agent-response.txt"
+          copilot -p "$(cat "$RUNNER_TEMP/bagi-agent-prompt.txt")"             -s --no-ask-user --available-tools='view,edit,grep,glob'             --allow-tool='write' --deny-tool='shell' --deny-tool='url'             --secret-env-vars='COPILOT_GITHUB_TOKEN'             > "$RUNNER_TEMP/bagi-agent-response.txt"
           cat "$RUNNER_TEMP/bagi-agent-response.txt" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Package proposed diff and exact base
