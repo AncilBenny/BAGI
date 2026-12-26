@@ -426,7 +426,7 @@ jobs:
           assert s['actual_training_actions'] == s['actual_optimizer_updates'] == s['actual_evaluation_actions'] == s['actual_evaluation_episodes'] == 0
           PY
       - uses: actions/upload-artifact@v4
-        if: github.event_name == 'push' && (github.ref == 'refs/heads/setup/cumulative-transfer-a' || github.ref == 'refs/heads/setup/feature-outcome-probe') && contains(github.event.head_commit.message, '[gate-a-feature-outcome-probe]')
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/setup/cumulative-transfer-a' || github.ref == 'refs/heads/setup/feature-outcome-probe' || github.ref == 'refs/heads/research/gate-a-feature-outcome-20261226') && contains(github.event.head_commit.message, '[gate-a-feature-outcome-probe]')
         with:
           name: bagi-gate-a-feature-outcome-probe-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/gate-a-feature-outcome-probe
