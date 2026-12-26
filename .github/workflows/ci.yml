@@ -4,7 +4,7 @@ on:
   push:
     branches: [main, "setup/**", "agent/**", "research/gate-a-*"]
   pull_request:
-    branches: [main, "setup/**"]
+    branches: [main, "setup/**", "research/gate-a-*"]
 
 permissions:
   contents: read
