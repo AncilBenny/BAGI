@@ -183,9 +183,11 @@ def feature_metrics(h):
 
 @torch.no_grad()
 def gate_trace(lstm, x):
-    """Exact one-layer zero-start LSTM gate reconstruction, checked against native output."""
+    """Reconstruct i/f/g/o gates and validate each recurrent step against native LSTM."""
     h = x.new_zeros(lstm.hidden_size)
     c = h.clone()
+    native_h = x.new_zeros((1, 1, lstm.hidden_size))
+    native_c = native_h.clone()
     hidden, gates = [], []
     for obs in x:
         i, f, g, o = (F.linear(obs, lstm.weight_ih_l0, lstm.bias_ih_l0)
@@ -193,13 +195,17 @@ def gate_trace(lstm, x):
         i, f, g, o = i.sigmoid(), f.sigmoid(), g.tanh(), o.sigmoid()
         c = f * c + i * g
         h = o * c.tanh()
+        # Compare one timestep at a time. A fused full-sequence backend may use
+        # a different accumulation order over long, out-of-distribution histories;
+        # stepwise comparison isolates the cell equation without masking drift.
+        native, (native_h, native_c) = lstm(
+            obs.reshape(1, 1, -1), (native_h, native_c))
+        require(torch.allclose(h, native[0, 0], atol=2e-5, rtol=2e-4)
+                and torch.allclose(c, native_c[0, 0], atol=2e-5, rtol=2e-4),
+                "Gate reconstruction mismatch at one-step native LSTM comparison")
         hidden.append(h)
         gates.append(torch.stack((i, f, g, o)))
-    hidden, gates = torch.stack(hidden), torch.stack(gates)
-    native, _ = lstm(x.unsqueeze(0))
-    require(torch.allclose(hidden, native[0], atol=2e-5, rtol=2e-4),
-            "Gate reconstruction mismatch")
-    return hidden, gates
+    return torch.stack(hidden), torch.stack(gates)
 
 
 @torch.no_grad()
