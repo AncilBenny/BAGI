@@ -8,11 +8,11 @@ RESEARCH_REF = "refs/heads/setup/initial-platform"
 
 
 def selected_study(event: str, study: str, ref: str) -> str:
-    """Require an explicit, research-branch-only manual study; keep schedules legacy."""
+    """Require explicit manual studies; scheduled runs validate the runtime only."""
     if event == "schedule":
         if study:
             raise ValueError("Scheduled research cannot select a manual study")
-        return "legacy"
+        return "runtime"
     if event != "workflow_dispatch":
         raise ValueError("Unregistered research trigger")
     if study not in ("legacy", "m1"):
