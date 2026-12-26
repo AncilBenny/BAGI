@@ -36,22 +36,22 @@ from bagi.experiments.gate_a_sequential_replay import (
 )
 from bagi.workshop_runtime import source_revision
 
-FEATURE_SOURCE = "b71de11ecfb880d57d6375823c66ae868abd1a46"
-FEATURE_SHA = "a012d58c210cd79ec7134a15877ecb6a862c975bce604eeeee131e5ecc3e8835"
+FEATURE_SOURCE = "f8d2a519fd6d73b87f53e307a97c539c8633c35d"
+FEATURE_SHA = "eebe24da574a9dcd6f661e80f0fc9da3f6821669510e2375a3b0b24d00bcf8fc"
 STAGES = ("frozen", "unchanged", "feature_anchor", "fresh")
 COUNTS = {
     "exposure_actions": 393216,
     "training_actions": 294912,
     "optimizer_updates": 73728,
-    "replay_presentations": 12381015,
+    "replay_presentations": 12198258,
     "anchor_presentations": 707942,
     "feature_pair_presentations": 353971,
-    "evaluation_actions": 219907,
+    "evaluation_actions": 220047,
     "evaluation_episodes": 4800,
     "a_episode_presentations": 98304,
     "b_episode_presentations": 294912,
     "a_transition_presentations": 707942,
-    "b_transition_presentations": 11673073,
+    "b_transition_presentations": 11490316,
 }
 
 
@@ -62,10 +62,15 @@ def unpack_feature(archive, root):
     with ZipFile(archive) as bundle:
         names = bundle.namelist()
         require(len(names) == len(set(names)) == 325 and all(
-            not Path(n).is_absolute() and ".." not in Path(n).parts for n in names
+            not Path(n).is_absolute() and ".." not in Path(n).parts
+            and len(Path(n).parts) > 1 and Path(n).parts[0] == "feature_anchor"
+            for n in names
         ), "Feature archive membership mismatch")
         require(bundle.testzip() is None, "Feature archive CRC mismatch")
-        bundle.extractall(root)
+        for name in names:
+            destination = Path(root).joinpath(*Path(name).parts[1:])
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            destination.write_bytes(bundle.read(name))
 
 
 def checkpoint(root, seed, mode):
@@ -134,7 +139,7 @@ def audit_feature(root, versions):
             traces += len(exposure)
             points += len(curve)
     require(names == {str(p.relative_to(root)) for p in root.rglob("*") if p.is_file()}
-            and (files, traces, points) == (300, 18756, 60), "Unexpected archive contents")
+            and (files, traces, points) == (300, 18918, 60), "Unexpected archive contents")
     for key, expected in COUNTS.items():
         require(sum(r[key] for r in s["results"]) == s["actual_" + key] == expected,
                 "Aggregate mismatch: " + key)
