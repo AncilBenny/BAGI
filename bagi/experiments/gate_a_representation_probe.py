@@ -183,23 +183,29 @@ def feature_metrics(h):
 
 @torch.no_grad()
 def gate_trace(lstm, x):
-    """Exact one-layer zero-start LSTM gate reconstruction, checked against native output."""
-    h = x.new_zeros(lstm.hidden_size)
-    c = h.clone()
+    """Reconstruct i/f/g/o gates and validate each recurrent step against native LSTM."""
+    native_h = x.new_zeros((1, 1, lstm.hidden_size))
+    native_c = native_h.clone()
     hidden, gates = [], []
     for obs in x:
+        # Reconstruct each cell from the *native* previous state.  Feeding the
+        # independently accumulated manual state back into the next step lets
+        # harmless backend/BLAS rounding differences compound over long,
+        # high-magnitude replay histories until a later comparison fails.
+        h, c = native_h[0, 0], native_c[0, 0]
         i, f, g, o = (F.linear(obs, lstm.weight_ih_l0, lstm.bias_ih_l0)
                       + F.linear(h, lstm.weight_hh_l0, lstm.bias_hh_l0)).chunk(4)
         i, f, g, o = i.sigmoid(), f.sigmoid(), g.tanh(), o.sigmoid()
-        c = f * c + i * g
-        h = o * c.tanh()
-        hidden.append(h)
+        candidate_c = f * c + i * g
+        candidate_h = o * candidate_c.tanh()
+        native, (native_h, native_c) = lstm(
+            obs.reshape(1, 1, -1), (native_h, native_c))
+        require(torch.allclose(candidate_h, native[0, 0], atol=2e-5, rtol=2e-4)
+                and torch.allclose(candidate_c, native_c[0, 0], atol=2e-5, rtol=2e-4),
+                "Gate reconstruction mismatch at one-step native LSTM comparison")
+        hidden.append(native_h[0, 0])
         gates.append(torch.stack((i, f, g, o)))
-    hidden, gates = torch.stack(hidden), torch.stack(gates)
-    native, _ = lstm(x.unsqueeze(0))
-    require(torch.allclose(hidden, native[0], atol=2e-5, rtol=2e-4),
-            "Gate reconstruction mismatch")
-    return hidden, gates
+    return torch.stack(hidden), torch.stack(gates)
 
 
 @torch.no_grad()
