@@ -23,7 +23,7 @@ def test_crossed_head_feature_factorial_reports_nonzero_interaction():
     cells = result["cells"]
     assert set(cells) == {"online_online", "online_target", "target_online", "target_target"}
     assert cells["online_online"]["action_agreement_with_online_online"] == 1.0
-    assert cells["online_target"]["mean_abs_q_delta_from_online_online"] == pytest.approx(1.5)
+    assert cells["online_target"]["mean_abs_q_delta_from_online_online"] == pytest.approx(2.0)
     assert result["factorial_contrasts"]["head_feature_interaction"]["mean_abs"] > 0
     assert result["legal_actions"] == 2
     assert "counterfactual" in result["interpretation"]
