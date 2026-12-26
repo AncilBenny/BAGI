@@ -190,3 +190,91 @@
 - Representation diagnostic: from pre to midpoint, A relative-activity fraction at <=.01 rises from .0625 to .3802 and mean A input/forget/candidate/output gate saturation rises from .101/.080/.262/.015 to .470/.559/.560/.404. On unchanged carry it is .3854 and .556/.610/.584/.498; reset .3958 and .580/.613/.597/.517; 5x-LR .5625 and .791/.747/.621/.780. Mean A effective rank is 4.55 pre, 4.09 midpoint, 3.58 unchanged, 3.53 reset and 2.65 5x. B TD absolute-error quantiles are high/seed-variable at midpoint and all midpoint arms (mean q50 2.36 midpoint, 8.94 unchanged, 8.06 reset, 9.26 5x); online/target Q disagreement also rises substantially in unchanged/reset/5x arms. These are descriptive checkpoint/replay-batch diagnostics, not proof that an intervention caused retention loss; the three seeds are weak evidence and no physical success/retention outcomes are inferred.
 - Layer audit: B gradients are near zero for LSTM input weights in ~99.3% of sampled elements and Q-head weights in ~71.4%, while recurrent hidden weights are not near-zero by that threshold. Layerwise hypothetical update/gradient ratios differ by orders of magnitude (unchanged input-weight mean .00483 vs recurrent-weight .000681; reset .00563 vs .000971; 5x .01523 vs .002998). This supports investigating gradient flow / representation / target mismatch before introducing optimizer projection. It is not evidence for applying feed-forward ReDo or unit recycling to coupled LSTM gates.
 - Decision: neither moment reset nor 5x LR is authorized as a persistent intervention. The evidence points first to a frozen representation/gradient-flow/target diagnostic on the existing midpoint (and verify shifted-history recomputation correctness); do not implement Adam-Rel, raw PCGrad, ReDo recycling or alter Q-anchor/quarter-ratio based on this probe. Keep contemporaneous unchanged carry, fresh and frozen controls and maintained compatible baseline requirements for any later causal confirmation. Do not open held-out groups. PR #1 still has zero submitted reviews; main unchanged.
+
+
+## 2026-12-13 — Gate A frozen probe uninitialized-Adam robustness repair
+
+- Candidate source branch `research/gate-a-target-history-diagnostic`, initial repair commit `b204f71d3322e9b6abca83b50820438f49badb01`, test commit `e9cf6013c06b96a62072845bbb7824db779e8285`. The per-layer moment diagnostic now marks a genuinely empty Adam state as uninitialized and emits null for unavailable stored-moment statistics; it never fabricates zero moments. A partially populated state fails with an explicit `Incomplete Adam state` assertion. Raw gradient and hypothetical first-step direction diagnostics remain separate from stored optimizer history.
+- Added synthetic tests for empty and partial Adam states. Exact-source Ruff/pytest and independent review have not yet run; the PR #8 base workflow still needs the separately reviewed CI-trigger repair. No archive, checkpoint, replay, training, evaluation, optimizer/target state, or held-out data was touched. No scientific result is claimed.
+
+
+## 2026-12-14 — Gate A frozen-probe defaultdict read-only repair
+
+- Static audit found `gradient_metrics()` indexed `optimizer.state[p]`, inserting an empty defaultdict entry for an uninitialized parameter. Replaced it with a small `.get(parameter, {})` accessor and added a synthetic regression test asserting the optimizer mapping remains unchanged. Existing explicit uninitialized/null moment reporting is preserved; no moments are synthesized.
+- This is an isolated engineering repair on `research/gate-a-target-history-diagnostic`, not a scientific result. The registered frozen archive diagnostic remains blocked pending reviewed PR #9 integration, resulting trigger availability, exact-head push/PR CI and independent PR #8 review. No archive/checkpoint/replay, training, evaluation, optimizer/target update or held-out data was accessed.
+
+
+## 2026-12-25 — register frozen terminal-Q calibration by physical outcome and action
+
+- Extend the already registered read-only representation probe on
+  research/gate-a-target-history-diagnostic; use the exact shared-midpoint
+  input from run [46279601504](https://github.com/AncilBenny/BAGI/actions/runs/46279601504),
+  artifact 15318034354, SHA256
+  1de37599077017e04cfe5a4596b24b7e38ffddc420937afaed25f92bf39c4a58,
+  embedded archive source 7fe658bb6a8354c7b0f815c23fdea4b8fd5a22b3.
+- For each seed, match the 256 retained midpoint CartPole replay episodes to
+  original public-action traces using the action SHA-256. Reject missing or
+  conflicting outcome labels. Evaluate A-pre, midpoint, unchanged,
+  moment-reset, 5x-LR and historical fresh4B models on this identical replay
+  population; stratify by physical success, final legal action, termination
+  and truncation. Report online chosen-action Q, target chosen-action Q,
+  online next-state maximum, target value selected by the online greedy action,
+  the resulting one-step TD target and absolute residual separately.
+- This is a retrospective replay-state diagnostic, not a physical evaluation,
+  training run, causal confirmation or transfer claim. Historical fresh4B
+  remains context only. Expected new native actions, optimizer updates,
+  replay presentations and evaluation actions are all zero; report diagnostic
+  replay episodes/transitions separately. No held-out group is read and no
+  optimizer, policy, target, replay or RNG state may change.
+- The target bootstrap contribution is zero only for terminated; time-limit
+  truncation retains bootstrap. The target Q on the final executed action is
+  descriptive and is not itself the Double-DQN target. Preserve the
+  quarter-ratio/Q anchor and do not select an optimizer intervention from
+  these retrospective values.
+
+
+## 2026-12-26 — consume repaired frozen recurrent representation/target probe
+
+- Exact source `0ac03f987a722c4189becd3bfc54f5afe3b6ae73` completed both source-bound executions: push run [51838308050](https://github.com/AncilBenny/BAGI/actions/runs/51838308050), artifact [17868793342](https://github.com/AncilBenny/BAGI/actions/runs/51838308050/artifacts/17868793342), ZIP SHA256 `65cf66c2e9dcb369ed701bbd90dc2af762162f8399983eccf8774b515631ed3b`; PR run [51838312907](https://github.com/AncilBenny/BAGI/actions/runs/51838312907), artifact [17869037994](https://github.com/AncilBenny/BAGI/actions/runs/51838312907/artifacts/17869037994), ZIP SHA256 `5003459d284c403394d7298c69a31edfa2f58c864335e13cb2b1161d5dd39480`. Both jobs completed successfully with the pinned Torch 2.15.0 / TorchRL 0.15.0 / TensorDict 0.15.6 stack, Ruff, pytest and explicit recurrent replay compatibility tests. The PR provenance artifact [17869466459](https://github.com/AncilBenny/BAGI/actions/runs/51838312907/artifacts/17869466459), SHA256 `312cd302eea1a2f84b832e76a6ba0b29c05fde9dbeeb8934faf6fe956ba4540e`, records PR #8, source `0ac03f987a722c4189becd3bfc54f5afe3b6ae73`, base `208f2cd7853b307de34fdc9d057db3de43f0870c`, merge `2b1c8fdfbbdb48f59cacdcc8361732355f0151d8`, run `51838312907`, attempt 1.
+- The push and PR diagnostic summaries are identical except elapsed wall time (78.60s vs 76.27s); both are read-only, same source and same frozen inputs. Three seeds (151/157/163), six archived stages (A-pre, shared midpoint, unchanged, moment-reset, 5x LR, historical fresh4B), 18 stage/seed records and 288 paired exploratory gradient batches. The full-history join replayed 1,841 midpoint CartPole trace episodes and 49,152 actions across the three seeds; action hashes had 248 duplicate occurrences while complete observation-history digests were unique. The archive-wide inspection covered 4,608 replay episodes / 185,328 transitions. These are deterministic audit replays and inspected data, not native training interactions or replay presentations.
+- Provenance/counters: source worktree clean; actual native actions 0, training actions 0, optimizer updates 0, replay presentations 0, evaluation actions 0. Adam moments and directions are descriptive/hypothetical only. All six parameters had initialized Adam state, with per-parameter step 8,192 matching lifetime updates 8,192 and source-derived expected soft-target calls 8,192. The corrected descent-sign cosine audit shows mixed seed/batch conflict rather than persistent evidence for projection: mean A/B conflict fractions by stage were midpoint 0.271/0.167, unchanged 0.104/0.250, reset 0.083/0, 5x LR 0.042/0.042; these are sampled diagnostic fractions, not executed update conflicts.
+- Representation summary (means over the three seeds; descriptive, not a gate): A activation variance/effective rank/input+output saturation changed from A-pre 0.0061/4.55/0.101+0.015 to unchanged 0.0019/3.58/0.556+0.498, moment reset 0.0019/3.53/0.580+0.517, and 5x LR 0.0010/2.65/0.791+0.780. The 5x arm has the strongest A saturation and rank reduction. B representations are active but show high input/output gate saturation across continued arms; no LSTM unit dormancy under the recorded <=0.01 relative-activity measure. These summaries do not establish physical competence or causal retention.
+- The unchanged and moment-reset Adam direction norms are similar (means 0.0125 and 0.0160); the 5x LR arm is larger (0.0430), but A representation indicators are worst. Reset's B conflict fraction is zero in this small sampled set, yet B activation variance/rank and TD summaries are seed-dependent. This is not evidence that a reset is a persistent optimizer success. Terminal/truncation Q calibration remains retrospective and is not physical evaluation. Historical fresh4B is context only, not a contemporaneous control; no transfer claim follows.
+- Decision: retain quarter-ratio/Q anchor; do not select Adam-Rel, 5x LR, PCGrad, ReDo, unit recycling or architecture changes. The evidence supports a narrower next diagnostic: inspect per-layer gradient support and gate saturation alongside target/history alignment on the shared midpoint, with identical replay batches; explicitly separate hypothetical Adam direction from executed updates. Do not launch a fit from this frozen probe. A causal confirmation still requires contemporaneous unchanged carry, fresh, frozen/no-update and a maintained compatible continual baseline; no qualifying maintained recurrent discrete-DQN baseline is currently verified. Independent review of PR #8 remains absent, so no merge or main promotion.
+
+
+## 2026-12-26 append-only correction — Adam step accounting
+
+Correction to the immediately preceding probe-outcome entry: the per-stage Adam step/lifetime-update values for each of the six parameters are A-pre 8,192/8,192; shared midpoint 12,288/12,288; unchanged 16,384/16,384; moment-reset 4,096/16,384 (all six parameters explicitly mismatched); 5x LR 16,384/16,384; historical fresh4B 8,192/8,192. The source-derived expected soft-target call count for the midpoint fork arms is 16,384. The moment-reset diagnostic therefore preserves lifetime update accounting while deliberately resetting the local bias-correction step; it is not a fully persistent optimizer success. The frozen probe itself made no optimizer/target updates and did not mutate any optimizer state. This correction supersedes only the inaccurate step-count sentence in the preceding entry; all other recorded counters and findings remain unchanged.
+
+
+## 2026-12-26 — consume exact-source frozen representation and terminal-Q probe
+
+- Exact source `4066d4ecb75ebbfa5a350148e551fa730418addf`, tracked worktree clean. Push CI [51844406167](https://github.com/AncilBenny/BAGI/actions/runs/51844406167) and PR CI [51844409162](https://github.com/AncilBenny/BAGI/actions/runs/51844409162) passed Ruff, pytest and recurrent replay compatibility. The push workflow's registered frozen-probe step 42 was skipped; the PR-event dedicated `gate-a-frozen-representation-probe` job passed exact-source verification and executed the registered read-only probe. Do not describe the push event as having run the probe.
+- Probe artifact [17871158822](https://github.com/AncilBenny/BAGI/actions/runs/51844409162/artifacts/17871158822), SHA256 `f9c0d35afbc446b89affd3b48119df20ad08931c63dfe4736c93f35b24f66d84`; provenance artifact [17871243016](https://github.com/AncilBenny/BAGI/actions/runs/51844409162/artifacts/17871243016), SHA256 `f0b39e1111a8f3bf19c42f7977a714dbb329d1ae01f95df74607f78e7afbbbbc`. Downloaded ZIP bytes independently rehashed to the artifact digest. Kind `gate_a_representation_probe_with_terminal_q_calibration`, source exact, worktree clean. Three seeds (151/157/163), six stages, 18 stage-seed records, 288 paired exploratory gradient batches, 4,608 replay episodes / 185,328 transitions inspected and terminal-Q summaries over 256 episodes / 8,584 transitions. Actual native actions, training actions, optimizer updates, replay presentations and evaluation actions all zero; no state mutation. `scientific_pass=false` denotes a read-only diagnostic, not a failed fit.
+- A activation variance/effective rank/input+output saturation means: A-pre 0.00606/4.55/0.101+0.015; unchanged 0.00188/3.58/0.556+0.498; moment reset 0.00188/3.53/0.580+0.517; 5x LR 0.00099/2.65/0.791+0.780. In unchanged B batches, near-zero gradient fractions averaged 0.993 for LSTM input weights and 0.714 for Q-head weights/bias, while recurrent hidden weights and input biases had effectively zero near-zero fraction. Reset did not materially remove this localization. These are frozen-batch support statistics and hypothetical Adam directions, not executed updates or causal proof. The 5x arm remains the clearest A-representation degradation.
+- Decision: retain quarter-ratio/Q anchor; do not select Adam-Rel, 5x LR, PCGrad, ReDo, recurrent unit recycling or architecture changes. The next discriminating diagnostic is gate-resolved input/recurrent/output gradient support and saturation on identical replay batches, with complete-history recomputation and online/target/terminal-timeout alignment checked separately. Historical fresh4B remains context only; no transfer claim or fit follows. PR #8 still lacks an independent submitted review; keep it open and do not access held-out groups. This interpretation is consistent with the primary [Adam on Local Time (Ellis et al., NeurIPS 2024)](https://proceedings.neurips.cc/paper_files/paper/2024/hash/f2733d3b0dde1d74995f35a9cf442d38-Abstract-Conference.html): Adam-Rel addresses large steps after objective/target changes, not an assumed small late step.
+
+## 2026-12-26 — gate-resolved LSTM gradient diagnostic prepared
+
+The repaired exact-source probe on PR #8 head `35d24bb0d1dbc6509248ccbfb906337d5a7ce767`
+completed its registered read-only execution (PR run
+[51850584028](https://github.com/AncilBenny/BAGI/actions/runs/51850584028),
+artifact [17872934304](https://github.com/AncilBenny/BAGI/actions/runs/51850584028/artifacts/17872934304)).
+The downloaded artifact digest matches GitHub. It inspected 4,608 replay
+episodes / 185,328 transitions and computed 288 gradient pairs; native/training
+actions, optimizer updates, replay presentations and evaluation actions were
+all zero. Moment-reset evidence remains seed-variable; 5x LR worsens A terminal
+TD medians in all three seeds. No optimizer intervention is selected.
+
+The layer-level gradient report does not isolate the four concatenated LSTM
+gates. An isolated follow-up candidate therefore partitions the same A, B,
+mixed and analytically computed Adam-displacement vectors into input/forget/
+candidate/output gates. It reuses the same batches and archives, labels
+displacements hypothetical, and adds no training, sampling or evaluation.
+This is an engineering/diagnostic extension, not a new scientific result;
+its CI and artifact are pending. Keep the quarter-ratio/Q anchor. The
+literature decision is recorded in `docs/GATE_A_REPRESENTATION_PROBE.md`:
+Adam on Local Time is conditional on abrupt objective changes, while
+feed-forward ReDo recycling is not a drop-in for the coupled recurrent LSTM.
+No held-out data or registration was changed.

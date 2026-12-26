@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main, "setup/**", "agent/**"]
+    branches: [main, "setup/**", "research/gate-a-*", "agent/**"]
   pull_request:
-    branches: [main]
+    branches: [main, "setup/**"]
 
 permissions:
   contents: read
@@ -27,8 +27,10 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/setup/cumulative-transfer-a' && (contains(github.event.head_commit.message, '[gate-a-competence]') || contains(github.event.head_commit.message, '[gate-a-navigation]') || contains(github.event.head_commit.message, '[gate-a-policy-audit]') || contains(github.event.head_commit.message, '[gate-a-observation-probe]') || contains(github.event.head_commit.message, '[gate-a-categorical]') || contains(github.event.head_commit.message, '[gate-a-shared-interface]') || contains(github.event.head_commit.message, '[gate-a-sequential-pilot]') || contains(github.event.head_commit.message, '[gate-a-plasticity]') || contains(github.event.head_commit.message, '[gate-a-critic]') || contains(github.event.head_commit.message, '[gate-a-actor-probe]') || contains(github.event.head_commit.message, '[gate-a-rehearsal]') || contains(github.event.head_commit.message, '[gate-a-active-contract]') || contains(github.event.head_commit.message, '[gate-a-active-study]'))
         run: pip install -e '.[rl]'
       - name: Install pinned recurrent replay compatibility controls
-        if: (github.event_name == 'push' && github.ref == 'refs/heads/setup/cumulative-transfer-a' && (contains(github.event.head_commit.message, '[gate-a-replay-contract]') || contains(github.event.head_commit.message, '[gate-a-feature-outcome-probe]') || contains(github.event.head_commit.message, '[gate-a-frozen-td]'))) || (github.event_name == 'push' && github.ref == 'refs/heads/setup/feature-outcome-probe' && contains(github.event.head_commit.message, '[gate-a-feature-outcome-probe]'))
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/setup/cumulative-transfer-a' && (contains(github.event.head_commit.message, '[gate-a-replay-contract]') || contains(github.event.head_commit.message, '[gate-a-feature-outcome-probe]') || contains(github.event.head_commit.message, '[gate-a-frozen-td]') || contains(github.event.head_commit.message, '[gate-a-representation-probe]'))) || (github.event_name == 'push' && github.ref == 'refs/heads/research/gate-a-target-history-diagnostic') || (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'research/gate-a-target-history-diagnostic') || (github.event_name == 'push' && github.ref == 'refs/heads/research/gate-a-gate-resolved-20261226') || (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'research/gate-a-gate-resolved-20261226') || (github.event_name == 'push' && github.ref == 'refs/heads/setup/feature-outcome-probe' && contains(github.event.head_commit.message, '[gate-a-feature-outcome-probe]'))
         run: |
+          # Restore the exact Torch version recorded by the frozen Gate A archives.
+          pip install 'torch==2.15.0'
           pip install -e '.[recurrent-replay]'
           # Gate A frozen archives were recorded with MiniGrid 3.2.0; the base extra otherwise floats to 3.3.x.
           pip install --no-deps 'minigrid==3.2.0'
@@ -38,7 +40,7 @@ jobs:
       - name: Tests
         run: pytest -q
       - name: Require recurrent replay compatibility tests
-        if: (github.event_name == 'push' && github.ref == 'refs/heads/setup/cumulative-transfer-a' && (contains(github.event.head_commit.message, '[gate-a-replay-contract]') || contains(github.event.head_commit.message, '[gate-a-feature-outcome-probe]') || contains(github.event.head_commit.message, '[gate-a-frozen-td]'))) || (github.event_name == 'push' && github.ref == 'refs/heads/setup/feature-outcome-probe' && contains(github.event.head_commit.message, '[gate-a-feature-outcome-probe]'))
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/setup/cumulative-transfer-a' && (contains(github.event.head_commit.message, '[gate-a-replay-contract]') || contains(github.event.head_commit.message, '[gate-a-feature-outcome-probe]') || contains(github.event.head_commit.message, '[gate-a-frozen-td]') || contains(github.event.head_commit.message, '[gate-a-representation-probe]'))) || (github.event_name == 'push' && github.ref == 'refs/heads/research/gate-a-target-history-diagnostic') || (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'research/gate-a-target-history-diagnostic') || (github.event_name == 'push' && github.ref == 'refs/heads/research/gate-a-gate-resolved-20261226') || (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'research/gate-a-gate-resolved-20261226') || (github.event_name == 'push' && github.ref == 'refs/heads/setup/feature-outcome-probe' && contains(github.event.head_commit.message, '[gate-a-feature-outcome-probe]'))
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           pytest -q tests/test_gate_a_torchrl_contract.py tests/test_gate_a_torchrl_persistence.py tests/test_gate_a_replay_competence.py tests/test_gate_a_cartpole_acquisition.py tests/test_gate_a_feedforward.py tests/test_gate_a_frozen_td.py tests/test_gate_a_failure_acquisition.py tests/test_gate_a_dual_competence.py tests/test_gate_a_sequential_replay.py tests/test_gate_a_retention.py tests/test_gate_a_retention_fit.py tests/test_gate_a_plastic_retention.py tests/test_gate_a_adaptive_retention.py tests/test_gate_a_replay_match.py tests/test_gate_a_adam_probe.py tests/test_gate_a_midpoint_adam.py tests/test_gate_a_representation_probe.py tests/test_gate_a_feature_anchor.py tests/test_gate_a_feature_outcome_probe.py
@@ -355,7 +357,7 @@ jobs:
           path: ${{ runner.temp }}/gate-a-midpoint-adam
           if-no-files-found: error
       - name: Registered frozen representation and target probe
-        if: github.event_name == 'push' && github.ref == 'refs/heads/setup/cumulative-transfer-a' && contains(github.event.head_commit.message, '[gate-a-replay-contract]') && contains(github.event.head_commit.message, '[gate-a-representation-probe]')
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/setup/cumulative-transfer-a' || github.event_name == 'push' && github.ref == 'refs/heads/research/gate-a-target-history-diagnostic' || github.event_name == 'push' && github.ref == 'refs/heads/research/gate-a-gate-resolved-20261226') && contains(github.event.head_commit.message, '[gate-a-replay-contract]') && contains(github.event.head_commit.message, '[gate-a-representation-probe]')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -365,7 +367,7 @@ jobs:
           gh api repos/${{ github.repository }}/actions/artifacts/15313921543/zip > "$RUNNER_TEMP/rep-fresh.zip"
           python -m bagi.experiments.gate_a_representation_probe --initial "$RUNNER_TEMP/rep-initial.zip" --mid "$RUNNER_TEMP/rep-mid.zip" --fresh "$RUNNER_TEMP/rep-fresh.zip" --output "$RUNNER_TEMP/gate-a-representation-probe"
       - uses: actions/upload-artifact@v4
-        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/setup/cumulative-transfer-a' && contains(github.event.head_commit.message, '[gate-a-replay-contract]') && contains(github.event.head_commit.message, '[gate-a-representation-probe]') }}
+        if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/setup/cumulative-transfer-a' || github.event_name == 'push' && github.ref == 'refs/heads/research/gate-a-target-history-diagnostic' || github.event_name == 'push' && github.ref == 'refs/heads/research/gate-a-gate-resolved-20261226') && contains(github.event.head_commit.message, '[gate-a-replay-contract]') && contains(github.event.head_commit.message, '[gate-a-representation-probe]') }}
         with:
           name: bagi-gate-a-representation-probe-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/gate-a-representation-probe
@@ -892,3 +894,87 @@ jobs:
           path: ${{ runner.temp }}/ci-provenance/ci_provenance.json
           if-no-files-found: error
           retention-days: 30
+  gate-a-frozen-representation-probe:
+    if: github.event_name == 'pull_request' && (github.event.pull_request.head.ref == 'research/gate-a-target-history-diagnostic' || github.event.pull_request.head.ref == 'research/gate-a-gate-resolved-20261226')
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install frozen recurrent dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e '.[dev]'
+          # Restore the exact Torch version recorded by the frozen Gate A archives.
+          pip install 'torch==2.15.0'
+          pip install -e '.[recurrent-replay]'
+          pip install --no-deps 'minigrid==3.2.0'
+          python - <<'PY'
+          import torchrl, tensordict
+          from importlib.metadata import version
+
+          actual = {
+              package: version(package)
+              for package in (
+                  "torch", "torchrl", "tensordict", "gymnasium", "minigrid", "numpy"
+              )
+          }
+          expected = {
+              "torch": "2.15.0",
+              "torchrl": "0.15.0",
+              "tensordict": "0.15.6",
+              "gymnasium": "1.4.0",
+              "minigrid": "3.2.0",
+              "numpy": "2.4.6",
+          }
+          print(actual)
+          assert actual == expected, f"Frozen Gate A dependency mismatch: {actual!r}"
+          PY
+      - name: Verify exact diagnostic source and tests
+        env:
+          EXPECTED_SOURCE_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SOURCE_SHA"
+          ruff check .
+          pytest -q tests/test_gate_a_representation_probe.py
+      - name: Run registered frozen representation and target probe
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_SOURCE_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SOURCE_SHA"
+          gh api repos/${{ github.repository }}/actions/artifacts/15300044017/zip > "$RUNNER_TEMP/rep-initial.zip"
+          gh api repos/${{ github.repository }}/actions/artifacts/15318034354/zip > "$RUNNER_TEMP/rep-mid.zip"
+          gh api repos/${{ github.repository }}/actions/artifacts/15313921543/zip > "$RUNNER_TEMP/rep-fresh.zip"
+          echo "b3ff7f92fc9a3a801f07a1e76ff5791eaa62c7602c81abd36f5cdc731b3c654f  $RUNNER_TEMP/rep-initial.zip" | sha256sum -c -
+          echo "1de37599077017e04cfe5a4596b24b7e38ffddc420937afaed25f92bf39c4a58  $RUNNER_TEMP/rep-mid.zip" | sha256sum -c -
+          echo "1970153f87201ba1714e92bf9701812368eed03eb5aadc5d4825fb65cac1ce1f  $RUNNER_TEMP/rep-fresh.zip" | sha256sum -c -
+          python -m bagi.experiments.gate_a_representation_probe --initial "$RUNNER_TEMP/rep-initial.zip" --mid "$RUNNER_TEMP/rep-mid.zip" --fresh "$RUNNER_TEMP/rep-fresh.zip" --output "$RUNNER_TEMP/gate-a-representation-probe"
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          s = json.loads((Path(os.environ["RUNNER_TEMP"]) / "gate-a-representation-probe" / "summary.json").read_text())
+          assert s["source"]["commit"] == os.environ["EXPECTED_SOURCE_SHA"]
+          assert s["source"]["tracked_worktree_dirty"] is False
+          assert s["scientific_pass"] is False
+          assert s["actual_training_actions"] == 0
+          assert s["actual_optimizer_updates"] == 0
+          assert s["actual_evaluation_actions"] == 0
+          assert s["actual_gradient_pairs"] == 288
+          print({k: s[k] for k in ("actual_training_actions", "actual_optimizer_updates",
+                                   "actual_evaluation_actions", "actual_gradient_pairs", "seconds")})
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bagi-gate-a-representation-probe-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/gate-a-representation-probe
+          if-no-files-found: warn
