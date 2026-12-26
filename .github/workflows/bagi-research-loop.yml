@@ -2,6 +2,11 @@ name: BAGI Research Loop
 
 # Scheduled research is admitted only after exact CI provenance and orderly branch checks.
 on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/bagi-research-loop.yml
+      - scripts/bagi_research_dispatch.py
   workflow_dispatch:
     inputs:
       force_retrain:

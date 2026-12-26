@@ -9,9 +9,9 @@ RESEARCH_REF = "refs/heads/setup/initial-platform"
 
 def selected_study(event: str, study: str, ref: str) -> str:
     """Require explicit manual studies; scheduled runs validate the runtime only."""
-    if event == "schedule":
+    if event in ("schedule", "push"):
         if study:
-            raise ValueError("Scheduled research cannot select a manual study")
+            raise ValueError("Scheduled or maintenance validation cannot select a manual study")
         return "runtime"
     if event != "workflow_dispatch":
         raise ValueError("Unregistered research trigger")
