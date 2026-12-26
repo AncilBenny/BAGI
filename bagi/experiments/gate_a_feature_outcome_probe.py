@@ -62,16 +62,10 @@ def unpack_feature(archive, root):
     with ZipFile(archive) as bundle:
         names = bundle.namelist()
         require(len(names) == len(set(names)) == 325 and all(
-            not Path(n).is_absolute() and ".." not in Path(n).parts
-            and len(Path(n).parts) > 1 and Path(n).parts[0] == "feature_anchor"
-            for n in names
+            not Path(n).is_absolute() and ".." not in Path(n).parts for n in names
         ), "Feature archive membership mismatch")
         require(bundle.testzip() is None, "Feature archive CRC mismatch")
-        for name in names:
-            destination = Path(root).joinpath(*Path(name).parts[1:])
-            destination.parent.mkdir(parents=True, exist_ok=True)
-            destination.write_bytes(bundle.read(name))
-
+        bundle.extractall(root)
 
 def checkpoint(root, seed, mode):
     arm = "carry" if mode in ("feature_anchor", "unchanged") else mode
