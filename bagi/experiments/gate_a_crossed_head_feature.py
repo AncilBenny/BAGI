@@ -56,7 +56,8 @@ def crossed_head_feature_metrics(
     _require(bool(torch.isfinite(online_features).all())
              and bool(torch.isfinite(target_features).all()),
              "Features must be finite")
-    _require(isinstance(legal_actions, int) and legal_actions >= 2,
+    # bool is a subclass of int in Python, but True/False are not action counts.
+    _require(type(legal_actions) is int and legal_actions >= 2,
              "At least two legal actions are required")
 
     raw = {
