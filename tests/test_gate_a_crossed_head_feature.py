@@ -45,6 +45,14 @@ def test_crossed_head_feature_rejects_nonfinite_legal_q():
         crossed_head_feature_metrics(features, features, online, target, 2)
 
 
+@pytest.mark.parametrize("legal_actions", [True, False])
+def test_crossed_head_feature_rejects_boolean_action_count(legal_actions):
+    features = torch.ones(2, 1)
+    head = lambda x: torch.cat((x, -x), dim=1)
+    with pytest.raises(ValueError, match="At least two legal actions"):
+        crossed_head_feature_metrics(features, features, head, head, legal_actions)
+
+
 def test_crossed_head_feature_ignores_illegal_output_columns():
     features = torch.tensor([[1.0], [2.0]])
     head = lambda x: torch.cat((x, -x, x * 1000.0), dim=1)
