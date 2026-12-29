@@ -23,9 +23,9 @@ from bagi.experiments.gate_a_cartpole_acquisition import VERSIONS
 from bagi.experiments.gate_a_competence import NativePPOEnv
 from bagi.experiments.gate_a_midpoint_adam import MODES, MidpointAdamDQN, curve_metrics
 from bagi.experiments.gate_a_plastic_retention import weighted_gradients
+from bagi.experiments.gate_a_readonly_guard import assert_readonly_modules
 from bagi.experiments.gate_a_replay_competence import SEEDS, counters
 from bagi.experiments.gate_a_replay_match import CarryB4, audit_prior, unpack_prior
-from bagi.experiments.gate_a_readonly_guard import assert_readonly_modules
 from bagi.experiments.gate_a_retention import rows, same_replay
 from bagi.experiments.gate_a_sequential_replay import (
     ARM,
