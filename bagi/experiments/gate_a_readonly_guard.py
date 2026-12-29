@@ -1,8 +1,8 @@
 """Inference-mode and state-invariance guard for read-only module diagnostics."""
 from __future__ import annotations
 
-from contextlib import contextmanager
 from collections.abc import Iterator
+from contextlib import contextmanager
 
 import torch
 from torch import nn
