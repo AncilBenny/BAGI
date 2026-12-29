@@ -23,6 +23,7 @@ from bagi.experiments.gate_a_cartpole_acquisition import VERSIONS
 from bagi.experiments.gate_a_competence import NativePPOEnv
 from bagi.experiments.gate_a_midpoint_adam import MODES, MidpointAdamDQN, curve_metrics
 from bagi.experiments.gate_a_plastic_retention import weighted_gradients
+from bagi.experiments.gate_a_readonly_guard import assert_readonly_modules
 from bagi.experiments.gate_a_replay_competence import SEEDS, counters
 from bagi.experiments.gate_a_replay_match import CarryB4, audit_prior, unpack_prior
 from bagi.experiments.gate_a_retention import rows, same_replay
@@ -534,10 +535,11 @@ def inspect_model(model, old, new, outcome_by_observation):
     before = counters(model), model.rng.getstate()
     rngs = [g.get_state().clone() for g in model.generators]
     replay_before = [rows(buffer) for buffer in model.replay]
-    result = {"a": domain_metrics(model, old[:32], 0), "b": domain_metrics(model, new[:64], 1),
-              "optimizer": gradient_metrics(model, old, new),
-              "adam_step_accounting": optimizer_step_metrics(model),
-              "terminal_q": terminal_q_calibration(model, new, outcome_by_observation)}
+    with assert_readonly_modules(model.policy, model.loss):
+        result = {"a": domain_metrics(model, old[:32], 0), "b": domain_metrics(model, new[:64], 1),
+                  "optimizer": gradient_metrics(model, old, new),
+                  "adam_step_accounting": optimizer_step_metrics(model),
+                  "terminal_q": terminal_q_calibration(model, new, outcome_by_observation)}
     require(all(torch.equal(v, snapshot[k]) for k, v in model.loss.state_dict().items())
             and before == (counters(model), model.rng.getstate())
             and all(torch.equal(g.get_state(), s) for g, s in zip(model.generators, rngs, strict=True))

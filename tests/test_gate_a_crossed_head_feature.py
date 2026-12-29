@@ -7,6 +7,7 @@ from bagi.experiments.gate_a_crossed_head_feature import (
     crossed_head_feature_metrics,
     head_parameter_delta_metrics,
 )
+from bagi.experiments.gate_a_readonly_guard import assert_readonly_modules
 
 
 def test_crossed_head_feature_factorial_reports_nonzero_interaction():
@@ -64,3 +65,42 @@ def test_head_parameter_delta_reports_zero_denominator_and_per_tensor_values():
 def test_head_parameter_delta_rejects_state_key_mismatch():
     with pytest.raises(ValueError, match="keys differ"):
         head_parameter_delta_metrics({"online": torch.ones(1)}, {"target": torch.ones(1)})
+
+
+def test_readonly_guard_sets_eval_and_restores_each_training_flag():
+    module = torch.nn.Sequential(torch.nn.BatchNorm1d(2), torch.nn.Dropout())
+    module.train()
+    module[1].eval()
+    prior = [child.training for child in module.modules()]
+    with assert_readonly_modules(module):
+        assert not any(child.training for child in module.modules())
+    assert [child.training for child in module.modules()] == prior
+
+
+def test_readonly_guard_detects_and_restores_buffers_gradients_and_rng():
+    module = torch.nn.BatchNorm1d(2)
+    parameter = module.weight
+    parameter.grad = torch.tensor([0.25, -0.5])
+    buffer = module.running_mean.clone()
+    gradient = parameter.grad.clone()
+    rng = torch.random.get_rng_state().clone()
+    flags = [child.training for child in module.modules()]
+
+    with pytest.raises(RuntimeError, match="mutated"), assert_readonly_modules(module):
+        module.running_mean.add_(1.0)
+        parameter.grad.add_(1.0)
+        torch.rand(3)
+
+    assert torch.equal(module.running_mean, buffer)
+    assert torch.equal(parameter.grad, gradient)
+    assert torch.equal(torch.random.get_rng_state(), rng)
+    assert [child.training for child in module.modules()] == flags
+
+
+def test_readonly_guard_restores_state_when_diagnostic_raises():
+    module = torch.nn.BatchNorm1d(2)
+    prior = module.running_mean.clone()
+    with pytest.raises(ValueError, match="diagnostic"), assert_readonly_modules(module):
+        module.running_mean.add_(1.0)
+        raise ValueError("diagnostic failure")
+    assert torch.equal(module.running_mean, prior)
