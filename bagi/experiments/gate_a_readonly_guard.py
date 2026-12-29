@@ -16,13 +16,34 @@ def _same_state(module: nn.Module, snapshot: dict[str, torch.Tensor]) -> bool:
     )
 
 
+def _same_buffers(
+    module: nn.Module,
+    references: dict[str, torch.Tensor | None],
+    snapshots: dict[str, torch.Tensor | None],
+) -> bool:
+    if module._buffers.keys() != references.keys():
+        return False
+    for name, reference in references.items():
+        current = module._buffers[name]
+        if current is not reference:
+            return False
+        prior = snapshots[name]
+        if prior is None:
+            if current is not None:
+                return False
+        elif current is None or not torch.equal(current, prior):
+            return False
+    return True
+
+
 @contextmanager
 def assert_readonly_modules(*roots: nn.Module) -> Iterator[None]:
-    """Run diagnostics with every module in eval mode; restore and reject mutation.
+    """Run diagnostics in eval mode; restore and reject all module-state mutation.
 
-    Parameters, buffers, existing gradients, module training flags and process RNG
-    states are protected. This is a caller-side guard, not a replay/optimizer guard;
-    callers must separately snapshot those non-module states.
+    Parameters, persistent and non-persistent buffers, existing gradients, module
+    training flags and process RNG states are protected. This is a caller-side guard,
+    not a replay/optimizer guard; callers must separately snapshot those non-module
+    states.
     """
     modules: list[nn.Module] = []
     seen_modules: set[int] = set()
@@ -34,8 +55,21 @@ def assert_readonly_modules(*roots: nn.Module) -> Iterator[None]:
                 modules.append(module)
                 seen_modules.add(id(module))
 
-    state = {id(root): (root, {k: v.detach().clone() for k, v in root.state_dict().items()})
-             for root in roots}
+    state = {
+        id(root): (root, {k: v.detach().clone() for k, v in root.state_dict().items()})
+        for root in roots
+    }
+    buffers = [
+        (
+            module,
+            dict(module._buffers),
+            {
+                name: None if value is None else value.detach().clone()
+                for name, value in module._buffers.items()
+            },
+        )
+        for module in modules
+    ]
     flags = [(module, module.training) for module in modules]
     parameters = []
     seen_parameters: set[int] = set()
@@ -61,6 +95,10 @@ def assert_readonly_modules(*roots: nn.Module) -> Iterator[None]:
     finally:
         changed = any(not _same_state(root, snapshot) for root, snapshot in state.values())
         changed = changed or any(
+            not _same_buffers(module, references, snapshots)
+            for module, references, snapshots in buffers
+        )
+        changed = changed or any(
             (parameter.grad is None) != (prior is None)
             or (prior is not None and not torch.equal(parameter.grad, prior))
             for parameter, prior in parameters
@@ -73,6 +111,14 @@ def assert_readonly_modules(*roots: nn.Module) -> Iterator[None]:
             )
 
         if changed:
+            for module, references, snapshots in buffers:
+                module._buffers.clear()
+                module._buffers.update(references)
+                with torch.no_grad():
+                    for name, original in references.items():
+                        prior = snapshots[name]
+                        if original is not None and prior is not None:
+                            original.copy_(prior)
             for root, snapshot in state.values():
                 if not _same_state(root, snapshot):
                     root.load_state_dict(snapshot, strict=True)
