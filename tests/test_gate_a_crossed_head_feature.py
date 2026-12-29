@@ -3,12 +3,11 @@ import pytest
 
 torch = pytest.importorskip("torch")
 
-from bagi.experiments.gate_a_readonly_guard import assert_readonly_modules
-
 from bagi.experiments.gate_a_crossed_head_feature import (
     crossed_head_feature_metrics,
     head_parameter_delta_metrics,
 )
+from bagi.experiments.gate_a_readonly_guard import assert_readonly_modules
 
 
 def test_crossed_head_feature_factorial_reports_nonzero_interaction():
@@ -87,11 +86,10 @@ def test_readonly_guard_detects_and_restores_buffers_gradients_and_rng():
     rng = torch.random.get_rng_state().clone()
     flags = [child.training for child in module.modules()]
 
-    with pytest.raises(RuntimeError, match="mutated"):
-        with assert_readonly_modules(module):
-            module.running_mean.add_(1.0)
-            parameter.grad.add_(1.0)
-            torch.rand(3)
+    with pytest.raises(RuntimeError, match="mutated"), assert_readonly_modules(module):
+        module.running_mean.add_(1.0)
+        parameter.grad.add_(1.0)
+        torch.rand(3)
 
     assert torch.equal(module.running_mean, buffer)
     assert torch.equal(parameter.grad, gradient)
@@ -102,8 +100,7 @@ def test_readonly_guard_detects_and_restores_buffers_gradients_and_rng():
 def test_readonly_guard_restores_state_when_diagnostic_raises():
     module = torch.nn.BatchNorm1d(2)
     prior = module.running_mean.clone()
-    with pytest.raises(ValueError, match="diagnostic"):
-        with assert_readonly_modules(module):
-            module.running_mean.add_(1.0)
-            raise ValueError("diagnostic failure")
+    with pytest.raises(ValueError, match="diagnostic"), assert_readonly_modules(module):
+        module.running_mean.add_(1.0)
+        raise ValueError("diagnostic failure")
     assert torch.equal(module.running_mean, prior)
