@@ -3,6 +3,8 @@ import pytest
 
 torch = pytest.importorskip("torch")
 
+from bagi.experiments.gate_a_readonly_guard import assert_readonly_modules
+
 from bagi.experiments.gate_a_crossed_head_feature import (
     crossed_head_feature_metrics,
     head_parameter_delta_metrics,
@@ -64,9 +66,6 @@ def test_head_parameter_delta_reports_zero_denominator_and_per_tensor_values():
 def test_head_parameter_delta_rejects_state_key_mismatch():
     with pytest.raises(ValueError, match="keys differ"):
         head_parameter_delta_metrics({"online": torch.ones(1)}, {"target": torch.ones(1)})
-
-
-from bagi.experiments.gate_a_readonly_guard import assert_readonly_modules
 
 
 def test_readonly_guard_sets_eval_and_restores_each_training_flag():
