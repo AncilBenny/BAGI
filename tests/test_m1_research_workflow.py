@@ -16,8 +16,8 @@ def test_m1_and_legacy_share_ci_and_one_serialized_runner_without_daily_quota():
     # PyYAML may parse the YAML 1.1 key "on" as the boolean True.
     triggers = workflow.get("on", workflow.get(True))
     dispatch = triggers["workflow_dispatch"]["inputs"]["study"]
-    assert dispatch["options"] == ["legacy", "m1"]
-    assert dispatch["default"] == "legacy"
+    assert dispatch["options"] == ["runtime", "legacy", "m1"]
+    assert dispatch["default"] == "runtime"
     assert dispatch["required"] is True
     assert triggers["schedule"] == [{"cron": "17 * * * *"}]
     jobs = workflow["jobs"]
@@ -27,7 +27,7 @@ def test_m1_and_legacy_share_ci_and_one_serialized_runner_without_daily_quota():
     assert jobs["research"]["if"] == "needs.audit.result == 'success'"
     assert triggers["workflow_dispatch"]["inputs"]["force_retrain"]["type"] == "boolean"
     assert jobs["research"]["env"]["BAGI_RESEARCH_STUDY"].endswith(
-        "inputs.study || 'legacy' }}"
+        "inputs.study || 'runtime' }}"
     )
     assert "budget" not in jobs
     assert jobs["research"]["env"]["BAGI_RESEARCH_SOURCE_SHA"] == "${{ needs.audit.outputs.research_sha }}"
@@ -92,6 +92,7 @@ def test_dispatch_guard_selects_study_before_training():
     script = WORKFLOW.parents[2] / "scripts" / "bagi_research_dispatch.py"
     cases = (
         ("schedule", "", "refs/heads/main", True),
+        ("workflow_dispatch", "runtime", "refs/heads/setup/initial-platform", True),
         ("workflow_dispatch", "legacy", "refs/heads/setup/initial-platform", True),
         ("workflow_dispatch", "m1", "refs/heads/setup/initial-platform", True),
         ("workflow_dispatch", "", "refs/heads/setup/initial-platform", False),
