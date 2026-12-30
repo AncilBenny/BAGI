@@ -70,6 +70,10 @@ def test_outputs_preserve_source_provenance_partial_evidence_and_study_cache():
     assert "runs/m1_goal_learning/progress.json" in artifact["path"]
     restore = next(row for row in workflow["jobs"]["research"]["steps"]
                    if row.get("id") == "evaluated")
+    assert "env.BAGI_RESEARCH_STUDY == 'legacy'" in restore["if"]
+    save = next(row for row in workflow["jobs"]["research"]["steps"]
+                if row.get("uses") == "actions/cache/save@v4")
+    assert "env.BAGI_RESEARCH_STUDY == 'legacy'" in save["if"]
     assert "env.BAGI_RESEARCH_STUDY" in restore["with"]["key"]
     assert "env.BAGI_RESEARCH_STUDY" in steps.get(
         "Reuse any successful evaluation of this exact revision", restore
