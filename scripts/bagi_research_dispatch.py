@@ -15,7 +15,7 @@ def selected_study(event: str, study: str, ref: str) -> str:
         return "runtime"
     if event != "workflow_dispatch":
         raise ValueError("Unregistered research trigger")
-    if study not in ("legacy", "m1"):
+    if study not in ("runtime", "legacy", "m1"):
         raise ValueError("Manual research dispatch requires an explicit registered study")
     if ref != RESEARCH_REF:
         raise ValueError("Manual research dispatch must target the protected research branch")
