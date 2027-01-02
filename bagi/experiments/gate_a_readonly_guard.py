@@ -41,7 +41,8 @@ def assert_readonly_modules(*roots: nn.Module) -> Iterator[None]:
     """Run diagnostics in eval mode; restore and reject all module-state mutation.
 
     Parameters, persistent and non-persistent buffers, existing gradients, module
-    training flags and process RNG states are protected. This is a caller-side guard,
+    training flags and Torch CPU/CUDA RNG states are protected. Python and NumPy
+    process-global RNG states are not protected. This is a caller-side guard,
     not a replay/optimizer guard; callers must separately snapshot those non-module
     states.
     """
